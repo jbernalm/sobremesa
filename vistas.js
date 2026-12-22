@@ -17,9 +17,12 @@ const V = (() => {
   }
 
   /* ---------- recetas ---------- */
+  const mesHoy = () => new Date().getMonth();
+  const temporada = (r) => Temporada.deReceta(r.d.ingredientes, mesHoy(), DB.local.zona);
+  const encaja = (r) => { const t = temporada(r); return !!t && t.encaja; };
   function filtrar(F) {
-    return ordenar(DB.todos('receta').filter((r) => (!F.tipo || r.d.tipo === F.tipo) && F.ing.every((k) => M.tieneIngrediente(r, k))
-      && (!F.q || M.contiene([r.d.nombre, r.d.tipo, r.d.ingredientes, r.d.refs], F.q))), F.orden);
+    return ordenar(DB.todos('receta').filter((r) => (!F.tipo || r.d.tipo === F.tipo) && F.ing.every((k) => M.tieneIngrediente(r, k)) && M.cumple(r.d.valores, F.val) && (!F.temp || encaja(r))
+      && (!F.q || M.contiene([r.d.nombre, r.d.tipo, r.d.ingredientes, r.d.refs, ...(r.d.valores || [])], F.q))), F.orden);
   }
   function resultados(F) {
     const todas = DB.todos('receta'), l = filtrar(F);
@@ -37,8 +40,9 @@ const V = (() => {
     const borr = DB.borrador.leer();
     return `${borr ? `<div class="tarjeta novedad"><p>Tienes ${{ receta: 'una receta', vino: 'un vino', referencia: 'una referencia' }[borr.col]} a medias${borr.d.nombre ? `: <b>${e(borr.d.nombre)}</b>` : ''}.</p><div class="fila-btn">${btn('seguirBorrador', 'pencil-simple', 'Seguir', 'sec')}${btn('tirarBorrador', 'trash', 'Descartar', 'txt')}</div></div>` : ''}
     <div class="buscador">${ico('magnifying-glass')}<input id="q" type="search" placeholder="Buscar receta o ingrediente" value="${e(F.q)}" data-q="recetas" aria-label="Buscar" autocomplete="off" enterkeyhint="search"></div>
-    ${DB.todos('receta').length ? `<div class="chips">${chip('elegirIng', '', `${ico('carrot')}Ingredientes${F.ing.length ? ` (${F.ing.length})` : ''}`, F.ing.length)}${tipos.length ? chip('tipo', '', 'Todo', !F.tipo) + tipos.map((t) => chip('tipo', t, e(t), F.tipo === t)).join('') : ''}</div>` : ''}
+    ${DB.todos('receta').length ? `<div class="chips">${chip('deTemporada', '', `${ico('leaf')}De temporada`, F.temp)}${chip('elegirVal', '', `${ico('sliders-horizontal')}Valores${F.val.length ? ` (${F.val.length})` : ''}`, F.val.length)}${chip('elegirIng', '', `${ico('carrot')}Ingredientes${F.ing.length ? ` (${F.ing.length})` : ''}`, F.ing.length)}${tipos.length ? chip('tipo', '', 'Todo', !F.tipo) + tipos.map((t) => chip('tipo', t, e(t), F.tipo === t)).join('') : ''}</div>` : ''}
     ${F.ing.length ? `<div class="quitables"><span>Con:</span>${F.ing.map((k) => { const c = cat.find((x) => x.k === k); return `<button data-a="quitarIng" data-x="${e(k)}">${e(c ? c.n : k)}${ico('x')}</button>`; }).join('')}</div>` : ''}
+    ${F.val.length ? `<div class="quitables">${F.val.map((v) => `<button data-a="quitarVal" data-x="${e(v)}">${e(v)}${ico('x')}</button>`).join('')}</div>` : ''}
     <div id="res">${resultados(F)}</div>`;
   }
 
@@ -69,7 +73,30 @@ const V = (() => {
       <div class="avance"><progress max="${ps.length}" value="${hechos}"></progress><span>${hechos} de ${ps.length}</span></div>
       <ol class="pasos">${ps.map((p, n) => { const ok = h.has(p.id); return `<li class="paso${ok ? ' hecho' : n === sig && hechos ? ' sig' : ''}">
         <button class="check" role="checkbox" aria-checked="${ok}" aria-label="Paso ${n + 1}" data-a="paso" data-x="${p.id}">${ok ? ico('check') : n + 1}</button>
-        <div><p>${e(p.x)}</p>${p.f ? `<button class="foto-paso" data-a="verFoto" data-x="${p.f}" aria-label="Ampliar foto">${fotoH(p.f, false, `Foto del paso ${n + 1}`)}</button>` : ''}</div></li>`; }).join('')}</ol>`;
+        <div><p>${e(p.x)}</p>${p.f ? `<button class="foto-paso" data-a="verFoto" data-x="${p.f}" aria-label="Ampliar foto">${fotoH(p.f, false, `Foto del paso ${n + 1}`)}</button>` : ''}${p.m ? `<button class="tempo" data-a="tempo" data-x="${p.id}" data-tp="${r.id}|${p.id}">${ico('timer')}<span>${M.tiempo(p.m)}</span></button>` : ''}</div></li>`; }).join('')}</ol>`;
+  }
+  const pill = (v, g) => { const [n, ...x] = v.split(': '), d = g.find((y) => y.n === n), t = x.join(': '); return `<span class="pill">${/^picante/i.test(n) ? ico('pepper') : ''}${e(d && d.varias ? t : `${n}: ${t.toLowerCase()}`)}</span>`; };
+  function pills(d) { const g = M.grupos(DB.ajustes().valores, d.valores); return (d.valores || []).length ? `<p class="pills">${g.flatMap((x) => x.ops.map((o) => `${x.n}: ${o}`)).filter((v) => d.valores.includes(v)).map((v) => pill(v, g)).join('')}</p>` : ''; }
+  const nombreZona = () => (DB.local.zona === 'cat' ? 'Cataluña' : 'España');
+  function deTemporada(r) {
+    const t = temporada(r); if (!t) return '';
+    const mes = Temporada.MESES[mesHoy()], sub = DB.local.zona === 'cat' ? 'de cámara' : 'poca oferta';
+    return `<section class="tarjeta temporada" id="temporada"><div class="tit"><span class="cuadro">${ico('leaf')}</span><h2>${t.encaja ? `Encaja en ${mes}` : `${t.fuera.length === 1 ? '1 producto' : `${t.fuera.length} productos`} fuera de temporada`}</h2></div>
+      <p class="prods">${t.lista.sort((a, b) => b.v - a.v).map((x) => `<span class="n${x.v}">${ico(x.v === 2 ? 'check' : x.v ? 'minus' : 'x')}${e(x.n)}${x.v === 1 ? ` <small>${sub}</small>` : ''}</span>`).join('')}</p>
+      <p class="nota-pie">${t.mejores.length === 12 ? 'Vale para todo el año.' : `${t.siempreFalla ? 'Nunca coincide todo; lo más cerca' : t.mejores.length === 1 ? 'Mejor mes' : 'Mejores meses'}: ${Temporada.rango(t.mejores)}.`} Orientativo, ${nombreZona()}. <button class="enlace" data-a="ir" data-x="temporada">Ver calendario</button></p></section>`;
+  }
+  function calendario(mes) {
+    const Z = DB.local.zona, act = mesHoy(), rec = DB.todos('receta');
+    const usa = (p) => rec.filter((r) => M.ingredientes(r.d.ingredientes).some((i) => Temporada.producto(i) === p)).length;
+    const fila = (p) => { const m = Temporada.meses(p, Z), n = usa(p); return `<li><button data-a="recetasCon" data-x="${e(p.n)}"${n ? '' : ' disabled'}><span class="cal-n"><b>${e(p.n)}${Temporada.prestado(p, Z) && p.grupo !== 'pescado' ? '*' : ''}</b>${Temporada.nivel(p, mes, Z) === 1 ? `<small>${Z === 'cat' && !Temporada.prestado(p, Z) ? 'de cámara' : 'poca oferta'}</small>` : ''}${n ? `<small class="con">${n} ${n === 1 ? 'receta' : 'recetas'}</small>` : ''}</span><span class="doce" role="img" aria-label="${e(Temporada.rango([...m].map((c, i) => (c === '2' ? i : -1)).filter((i) => i >= 0)) || 'sin plena temporada')}">${[...m].map((c, i) => `<i class="m${c}${i === mes ? ' sel' : ''}"></i>`).join('')}</span></button></li>`; };
+    const otra = Z === 'cat' ? 'España' : 'Cataluña';
+    return `<div class="chips envuelve zona">${[['cat', 'Cataluña'], ['esp', 'España']].map(([k, t]) => chip('zona', k, t, Z === k)).join('')}</div>
+      <div class="chips" id="meses">${Temporada.MESES.map((t, i) => chip('mes', i, t.charAt(0).toUpperCase() + t.slice(1), i === mes)).join('')}</div>
+      <p class="leyenda"><span><i class="m2"></i>Temporada</span><span><i class="m1"></i>${Z === 'cat' ? 'De cámara' : 'Poca oferta'}</span><span><i class="m0"></i>Fuera</span></p>
+      ${[['fruta', 'Fruta'], ['verdura', 'Verdura'], ['pescado', 'Pescado y marisco']].map(([g, t]) => { const l = Temporada.deMes(mes, Z, g); return `<section class="bloque"><div class="tit"><h2>${t}</h2><small>de enero a diciembre</small></div>${l.length ? `<ul class="cal">${l.map(fila).join('')}</ul>` : '<p class="nada">Nada este mes.</p>'}</section>`; }).join('')}
+      <div class="tarjeta largo"><p class="nota-pie"><b>Es orientativo:</b> las fechas cambian con la zona, el año y el calendario que se mire.${Z === 'esp' ? ' El de España mide lo que se vende, invernaderos incluidos: por eso tomate o calabacín salen todo el año.' : ' Zona de referencia: el Bages; en la costa se adelanta.'}</p>
+      <p class="nota-pie">* No está en el de ${nombreZona()}: dato del de ${otra}.</p>
+      <p class="nota-pie">Fuentes: calendario de <a href="https://opcions.org/wp-content/uploads/2023/01/CalendariDeTeporada_Opcions2023.pdf" target="_blank" rel="noopener noreferrer">Opcions</a>, enlazado por Canal Salut (Cataluña), y calendarios del <a href="https://www.mapa.gob.es/es/alimentacion/temas/fruta-verdura-temporada" target="_blank" rel="noopener noreferrer">Ministerio de Agricultura</a> (España; el pescado, a partir de FEDEPESCA).</p></div>`;
   }
   function comentarios(r) {
     const l = DB.todos('comentario').filter((c) => c.d.de === r.id).sort((a, b) => a.creado - b.creado);
@@ -79,11 +106,12 @@ const V = (() => {
   function receta(r, com, yo) {
     const d = r.d;
     return `${d.foto ? `<button class="portada" data-a="verFoto" data-x="${d.foto}" aria-label="Ampliar foto">${fotoH(d.foto, false, d.nombre)}</button>` : ''}
-    <div class="cabeza"><h1>${e(d.nombre)}</h1><p class="datos">${d.tipo ? `<span>${ico(M.iconoTipo(d.tipo))}${e(d.tipo)}</span>` : ''}${d.tiempo ? `<span>${ico('clock')}${M.tiempo(d.tiempo)}</span>` : ''}${mediaCorta(d)}</p></div>
+    <div class="cabeza"><h1>${e(d.nombre)}</h1><p class="datos">${d.tipo ? `<span>${ico(M.iconoTipo(d.tipo))}${e(d.tipo)}</span>` : ''}${d.tiempo ? `<span>${ico('clock')}${M.tiempo(d.tiempo)}</span>` : ''}${mediaCorta(d)}</p>${pills(d)}</div>
     <section class="tarjeta"><div class="tit"><h2>Ingredientes</h2></div>${contador(com, 'comensales', com === 1 ? 'comensal' : 'comensales')}
       ${com !== d.comensales ? `<p class="nota-pie">La receta original es para ${d.comensales}. <button class="enlace" data-a="comOriginal">Volver</button></p>` : ''}
       <ul class="ings">${listaIng(r, com) || '<li><span>Sin ingredientes</span></li>'}</ul>
       <div class="fila-btn apila">${btn('ir', 'shopping-cart', 'Lista de la compra', 'pri', 'compra')}${btn('ir', 'share-network', 'Enviar receta', 'sec', 'enviar')}</div></section>
+    ${deTemporada(r)}
     ${(d.pasos || []).length ? `<section class="bloque">${pasos(r)}</section>` : ''}
     ${refs(d.refs)}
     ${notas(r, yo)}
@@ -148,6 +176,7 @@ const V = (() => {
       ${enRec.length ? `<section class="bloque"><div class="tit"><h2>En vuestras recetas y vinos</h2></div><div class="lista-refs">${enRec.map(({ x, r }) => `<div class="ref"><button data-a="${r.col}" data-x="${r.id}"><span class="cuadro">${ico(x.url ? 'link' : 'book-open')}</span><span class="ref-txt"><b>${e(x.t)}</b><small>${e(r.d.nombre)}</small></span></button>${x.url ? `<a class="b-ico" href="${e(x.url)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir enlace">${ico('arrow-square-out')}</a>` : ''}</div>`).join('')}</div></section>` : ''}${fuera}`;
   }
   const referencias = (F) => `<div class="buscador">${ico('magnifying-glass')}<input id="q" type="search" placeholder="Buscar recetas, trucos, libros…" value="${e(F.q)}" data-q="referencias" aria-label="Buscar" autocomplete="off" enterkeyhint="search"></div>
+    <button class="ir-cal" data-a="ir" data-x="temporada"><span class="cuadro">${ico('calendar-dots')}</span><span><b>De temporada en ${Temporada.MESES[mesHoy()]}</b><small class="una">${e(['fruta', 'verdura'].flatMap((g) => Temporada.deMes(mesHoy(), DB.local.zona, g).filter((p) => Temporada.nivel(p, mesHoy(), DB.local.zona) === 2 && Temporada.meses(p, DB.local.zona) !== '222222222222').slice(0, 5)).map((p) => p.n).join(', '))}…</small></span>${ico('caret-right')}</button>
     <div class="chips">${chip('tipo', '', 'Todo', !F.tipo)}${M.REFS.map(([k, t]) => chip('tipo', k, t, F.tipo === k)).join('')}</div><div id="res">${resRefs(F)}</div>`;
   function referencia(r) {
     const d = r.d, x = enlace(r);
@@ -160,14 +189,16 @@ const V = (() => {
   /* ---------- editores ---------- */
   const campo = (t, k, v, extra) => `<label class="campo"><span>${t}</span><input data-c="${k}" value="${e(v)}" ${extra || ''}></label>`;
   const sel = (t, k, v, ops) => `<label class="campo"><span>${t}</span><span class="sel"><select data-c="${k}"><option value="">Elegir</option>${(v && !ops.includes(v) ? [v, ...ops] : ops).map((o) => `<option${o === v ? ' selected' : ''}>${e(o)}</option>`).join('')}</select>${ico('caret-down')}</span></label>`;
-  const ponFoto = (id, x, t) => `<div class="pon-foto">${id ? `<span class="pf-img">${fotoH(id, x !== 'general')}</span>` : `<span class="pf-vacia">${ico('image')}<span>${t}</span></span>`}<div class="fila-btn">${btn('camara', 'camera', 'Cámara', 'sec', x)}${btn('galeria', 'image', 'Galería', 'sec', x)}${id ? `<button class="b-ico" data-a="quitarFoto" data-x="${x}" aria-label="Quitar foto">${ico('trash')}</button>` : ''}</div></div>`;
+  const ponFoto = (id, x, t) => `<div class="pon-foto">${id ? `<span class="pf-img">${fotoH(id, x !== 'general')}</span>` : `<span class="pf-vacia">${ico('image')}<span>${t}</span></span>`}<div class="fila-btn">${btn('camara', 'camera', 'Cámara', 'sec', x)}${btn('galeria', 'image', 'Galería', 'sec', x)}${btn('pegar', 'clipboard-text', 'Pegar', 'sec', x)}${id ? `<button class="b-ico" data-a="quitarFoto" data-x="${x}" aria-label="Quitar foto">${ico('trash')}</button>` : ''}</div></div>`;
   const vistaIng = (d) => { const l = M.ingredientes(d.ingredientes); return l.length ? `<ul class="ings">${listaIng({ d }, d.comensales)}</ul>` : ''; };
-  const edPasos = (d) => d.pasos.map((p, n) => `<div class="ed-paso"><div class="ep-cab"><b>Paso ${n + 1}</b>${n ? `<button class="b-ico" data-a="subirPaso" data-x="${n}" aria-label="Subir paso">${ico('caret-up')}</button>` : ''}${p.f ? '' : `<button class="b-ico" data-a="camara" data-x="${n}" aria-label="Hacer foto">${ico('camera')}</button><button class="b-ico" data-a="galeria" data-x="${n}" aria-label="Elegir foto">${ico('image')}</button>`}<button class="b-ico" data-a="quitarPaso" data-x="${n}" aria-label="Quitar paso">${ico('trash')}</button></div>
-      <textarea data-paso="${n}" rows="2" maxlength="3000" placeholder="${n ? 'Qué se hace después' : 'Escribe el paso o pega todos, uno por línea'}">${e(p.x)}</textarea>${p.f ? `<div class="ep-foto">${fotoH(p.f, true)}<button class="btn txt" data-a="quitarFoto" data-x="${n}">${ico('trash')}<span>Quitar foto</span></button></div>` : ''}</div>`).join('');
+  const edPasos = (d) => d.pasos.map((p, n) => `<div class="ed-paso"><div class="ep-cab"><b>Paso ${n + 1}</b>${n ? `<button class="b-ico" data-a="subirPaso" data-x="${n}" aria-label="Subir paso">${ico('caret-up')}</button>` : ''}${p.f ? '' : `<button class="b-ico" data-a="camara" data-x="${n}" aria-label="Hacer foto">${ico('camera')}</button><button class="b-ico" data-a="galeria" data-x="${n}" aria-label="Elegir foto">${ico('image')}</button><button class="b-ico" data-a="pegar" data-x="${n}" aria-label="Pegar foto">${ico('clipboard-text')}</button>`}<button class="b-ico" data-a="quitarPaso" data-x="${n}" aria-label="Quitar paso">${ico('trash')}</button></div>
+      <textarea data-paso="${n}" rows="2" maxlength="3000" placeholder="${n ? 'Qué se hace después' : 'Escribe el paso o pega todos, uno por línea'}">${e(p.x)}</textarea>${p.f ? `<div class="ep-foto">${fotoH(p.f, true)}<button class="btn txt" data-a="quitarFoto" data-x="${n}">${ico('trash')}<span>Quitar foto</span></button></div>` : ''}<label class="ep-min">${ico('timer')}<span>Temporizador</span><input data-min="${n}" inputmode="numeric" maxlength="4" value="${p.m || ''}" placeholder="–"><span>min</span></label></div>`).join('');
+  const edVal = (d) => M.grupos(DB.ajustes().valores, d.valores).map((g) => `<div class="campo"><span>${e(g.n)}</span><div class="chips envuelve">${g.ops.map((o) => chip('edVal', `${g.n}: ${o}`, e(o), d.valores.includes(`${g.n}: ${o}`))).join('')}</div></div>`).join('');
   function edReceta(d, nueva) {
     return `<div class="form">${campo('Nombre', 'nombre', d.nombre, 'maxlength="120" placeholder="Tortilla de patatas" autocomplete="off"')}
     <div id="ed-foto">${ponFoto(d.foto, 'general', 'Foto del plato')}</div>
     <div class="dos">${sel('Tipo de plato', 'tipo', d.tipo, DB.ajustes().tipos)}${campo('Tiempo (min)', 'tiempo', d.tiempo || '', 'inputmode="numeric" maxlength="4"')}</div>
+    <details class="tarjeta edval"${d.valores.length ? ' open' : ''}><summary>${ico('sliders-horizontal')}<span>Valores <small>opcional</small></span>${ico('caret-down')}</summary><div id="ed-val">${edVal(d)}</div></details>
     <div class="campo"><span>Cantidades para</span><div id="ed-com">${contador(d.comensales, 'edCom', d.comensales === 1 ? 'comensal' : 'comensales')}</div></div>
     <label class="campo"><span>Ingredientes, uno por línea</span><textarea data-c="ingredientes" rows="6" maxlength="8000" placeholder="600 g de patatas&#10;6 huevos&#10;1/2 cebolla&#10;Sal al gusto">${e(d.ingredientes)}</textarea><small>Una línea acabada en dos puntos hace de título: «Para la salsa:»</small></label>
     <div class="tarjeta previa"><h3>Así lo entiende la app</h3><div id="previa">${vistaIng(d) || '<p class="nota-pie">Cantidad, unidad e ingrediente saldrán separados aquí.</p>'}</div></div>
@@ -210,6 +241,8 @@ const V = (() => {
         ${btn('sincronizar', 'arrows-clockwise', 'Probar y sincronizar', 'sec ancho')}`)
       + grupo('sun', 'Aspecto y cocina', `<div class="campo"><span>Tema</span><div class="chips envuelve">${[['auto', 'Automático'], ['claro', 'Claro'], ['oscuro', 'Oscuro']].map(([k, t]) => chip('tema', k, t, L.tema === k)).join('')}</div></div>${interruptor('despierta', L.despierta, 'Pantalla encendida', 'Mientras hay una receta abierta')}`)
       + grupo('tag', 'Tipos de plato', `<label class="campo"><span>Uno por línea</span><textarea data-aj="tipos" rows="5">${e(a.tipos.join('\n'))}</textarea></label>`)
+      + grupo('sliders-horizontal', 'Valores de las recetas', `<label class="campo"><span>Un grupo por línea, con sus opciones</span><textarea data-aj="valores" rows="4">${e(a.valores.join('\n'))}</textarea><small>Con «(varias)» se puede marcar más de una. Si quitas una opción, las recetas que la tengan la conservan.</small></label>`)
+      + grupo('leaf', 'Productos de temporada', `<div class="campo"><span>Calendario</span><div class="chips envuelve">${[['cat', 'Cataluña'], ['esp', 'España']].map(([k, t]) => chip('zona', k, t, L.zona === k)).join('')}</div></div>${btn('ir', 'calendar-dots', 'Ver calendario', 'sec ancho', 'temporada')}`)
       + grupo('note', 'Datos', `<p class="nota-pie">${DB.todos('receta').length} recetas, ${DB.todos('vino').length} vinos y ${DB.todos('referencia').length} referencias en este móvil.</p><div class="fila-btn">${btn('exportar', 'export', 'Guardar copia', 'sec')}${btn('importar', 'download-simple', 'Abrir copia', 'sec')}</div>${btn('borrarTodo', 'trash', 'Borrar los datos de este móvil', 'txt')}`)
       + `<div class="fila-btn">${btn('ir', 'question', 'Ayuda', 'sec', 'ayuda')}</div><p class="version">Sobremesa ${E.version}</p>`;
   }
@@ -221,6 +254,8 @@ const V = (() => {
     <div class="tarjeta largo"><h2>Referencias</h2><p>Recetas que queréis probar, trucos, webs y libros. El buscador mira también las referencias de cada receta y, si no está, puedes seguir en Google o YouTube. En Android, con la app instalada, usa <b>Compartir → Sobremesa</b> en cualquier web para guardarla.</p>
     <p>Al cambiar los <b>comensales</b>, se recalculan las cantidades. Los tiempos de cocción no cambian: vigílalos si haces mucho más o mucho menos.</p>
     <p>Marca cada <b>paso</b> al terminarlo. Las marcas y la lista de la compra son de cada móvil; recetas, vinos, notas y comentarios son de los dos.</p></div>
+    <div class="tarjeta largo"><h2>Fotos y temporizadores</h2><p><b>Pegar</b>: copia una imagen en cualquier web (mantenla pulsada → Copiar imagen) y pégala. También vale el enlace de la imagen, si la web lo permite.</p><p>Pon minutos a un <b>paso</b> y tócalo al cocinar. Puede haber varios a la vez y se ven en toda la app. Mientras corre alguno, la pantalla no se apaga. Si la apagas o cambias de app, el tiempo sigue, pero la alarma puede no sonar hasta que vuelvas: para algo que no pueda fallar, usa el reloj del móvil. Suena con el volumen de multimedia.</p></div>
+    <div class="tarjeta largo"><h2>Valores y temporada</h2><p>Los <b>valores</b> (momento, picante, dieta…) son opcionales y sirven para filtrar. Se cambian en Ajustes.</p><p>La <b>temporada</b> mira solo fruta, verdura y pescado frescos; conservas y congelados no cuentan. Es orientativa.</p></div>
     <div class="tarjeta largo"><h2>Compartir por WhatsApp</h2><p><b>Lista de la compra</b>: toca lo que ya tenéis y envía lo que falta. <b>Enviar receta</b>: un resumen para amigos. En los dos puedes retocar el mensaje antes de enviarlo.</p></div>
     <div class="tarjeta largo"><h2>Conectar los dos móviles</h2><ol>
     <li>En el ordenador, con vuestra cuenta de Google compartida, crea una <b>hoja nueva</b> llamada «Sobremesa».</li>
@@ -233,5 +268,5 @@ const V = (() => {
     <p>Los cambios salen a los pocos segundos y llegan al otro móvil al abrir la app o cada 2 minutos. Sin internet, se guardan y se envían después. La hoja es para mirar: lo que escribas en ella no llega a la app.</p></div>
     <div class="tarjeta largo"><h2>Instalarla</h2><p><b>Android</b>: en Chrome, ⋮ → Instalar aplicación. <b>iPhone</b>: en Safari, Compartir → Añadir a pantalla de inicio.</p></div>`;
 
-  return { recetas, resultados, receta, compra, enviar, pieEnviar, referencias, resRefs, referencia, edRef, chipsRef, vinos, resVinos, vino, edReceta, edVino, edPasos, vistaIng, ponFoto, contador, chipsVino, ajustes, quien, ayuda, notas, btn, chip, persona };
+  return { calendario, edVal, temporada, encaja, recetas, resultados, receta, compra, enviar, pieEnviar, referencias, resRefs, referencia, edRef, chipsRef, vinos, resVinos, vino, edReceta, edVino, edPasos, vistaIng, ponFoto, contador, chipsVino, ajustes, quien, ayuda, notas, btn, chip, persona };
 })();

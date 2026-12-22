@@ -4,6 +4,7 @@ const M = (() => {
   const TIPOS = ['Entrantes', 'Ensaladas', 'Sopas y cremas', 'Verduras', 'Legumbres', 'Arroces', 'Pasta', 'Huevos', 'Carnes', 'Pescados', 'Panes y masas', 'Salsas', 'Postres', 'Bebidas', 'Otros'];
   const VINOS = ['Tinto', 'Blanco', 'Rosado', 'Espumoso', 'Generoso', 'Dulce'];
   const REFS = [['Receta', 'Recetas', 'cooking-pot'], ['Truco', 'Trucos', 'lightbulb'], ['Web', 'Webs y canales', 'globe'], ['Libro', 'Libros', 'book-open']];
+  const VALORES = ['Momento (varias): Desayuno, Comida, Merienda, Cena', 'Picante: Suave, Medio, Fuerte', 'Dificultad: Fácil, Media, Difícil', 'Dieta (varias): Vegetariana, Vegana, Sin gluten, Sin lactosa'];
   const ICONO_TIPO = { entrantes: 'bowl-food', ensaladas: 'leaf', 'sopas y cremas': 'bowl-steam', verduras: 'carrot', legumbres: 'cooking-pot', arroces: 'grains', pasta: 'fork-knife', huevos: 'egg', carnes: 'cow', pescados: 'fish', 'panes y masas': 'bread', salsas: 'pepper', postres: 'cake', bebidas: 'coffee' };
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -20,13 +21,15 @@ const M = (() => {
   const ESQ = {
     receta: { nombre: txt(120), tipo: txt(40), comensales: ent(1, 99, 4), tiempo: ent(0, 9999, 0), ingredientes: txt(8000), refs: txt(4000), foto, n1: nota, n2: nota,
       pasos: (v) => (Array.isArray(v) ? v : []).slice(0, 60).filter((p) => p && typeof p === 'object')
-        .map((p) => ({ id: ID.test(p.id) ? p.id : nuevoId(), x: txt(3000)(p.x), f: foto(p.f) })) },
+        .map((p) => ({ id: ID.test(p.id) ? p.id : nuevoId(), x: txt(3000)(p.x), f: foto(p.f), ...(ent(1, 1440, 0)(p.m) ? { m: p.m } : {}) })),
+      valores: (v) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && /^[^:]+: ./.test(x)).map((x) => x.slice(0, 90)).slice(0, 40) },
     vino: { nombre: txt(120), bodega: txt(120), tipo: txt(40), do: txt(80), anada: txt(10), lugar: txt(120), notas: txt(3000), refs: txt(4000), foto, n1: nota, n2: nota,
       precio: (v) => (typeof v === 'number' && isFinite(v) && v >= 0 && v < 100000 ? Math.round(v * 100) / 100 : null) },
     referencia: { nombre: txt(160), tipo: (v) => (REFS.some((r) => r[0] === v) ? v : 'Receta'), url: txt(1000), notas: txt(3000), foto },
     comentario: { de: foto, autor: ent(1, 2, 1), x: txt(2000) },
     ajustes: { p1: txt(30), p2: txt(30),
-      tipos: (v) => (Array.isArray(v) ? v.map(txt(40)).map((s) => s.trim()).filter(Boolean).slice(0, 40) : TIPOS.slice()) },
+      tipos: (v) => (Array.isArray(v) ? v.map(txt(40)).map((s) => s.trim()).filter(Boolean).slice(0, 40) : TIPOS.slice()),
+      valores: (v) => (Array.isArray(v) ? v.map(txt(300)).map((s) => s.trim()).filter(Boolean).slice(0, 20) : VALORES.slice()) },
   };
   function limpiar(r) {
     if (!r || typeof r !== 'object' || !Object.hasOwn(ESQ, r.col) || typeof r.id !== 'string' || !ID.test(r.id) || !r.d || typeof r.d !== 'object') return null;
@@ -46,7 +49,7 @@ const M = (() => {
   const uni = (sing, plur, clase, ...otras) => { [sing, plur, ...otras].forEach((v) => { UNI[plano(v)] = [sing, plur, clase]; }); };
   uni('g', 'g', 'peso', 'gr', 'grs', 'gramo', 'gramos'); uni('mg', 'mg', 'peso'); uni('kg', 'kg', 'kilo', 'kilo', 'kilos', 'kgs');
   uni('ml', 'ml', 'peso', 'mililitro', 'mililitros'); uni('cl', 'cl', 'peso'); uni('dl', 'dl', 'kilo'); uni('l', 'l', 'litro', 'litro', 'litros');
-  uni('cucharada', 'cucharadas', 'n', 'cda', 'cdas'); uni('cucharadita', 'cucharaditas', 'n', 'cdta', 'cdtas', 'cdita', 'cditas');
+  uni('cda.', 'cdas.', 'n', 'cda', 'cdas', 'cucharada', 'cucharadas', 'cuchara', 'cucharas'); uni('cdita.', 'cditas.', 'n', 'cdita', 'cditas', 'cdta', 'cdtas', 'cucharadita', 'cucharaditas', 'cucharita', 'cucharitas');
   uni('unidad', 'unidades', 'n', 'ud', 'uds', 'u');
   [['taza', 'tazas'], ['vaso', 'vasos'], ['copa', 'copas'], ['diente', 'dientes'], ['lata', 'latas'], ['bote', 'botes'], ['tarro', 'tarros'], ['rebanada', 'rebanadas'], ['loncha', 'lonchas'], ['rodaja', 'rodajas'],
     ['hoja', 'hojas'], ['rama', 'ramas'], ['ramita', 'ramitas'], ['sobre', 'sobres'], ['paquete', 'paquetes'], ['trozo', 'trozos'], ['manojo', 'manojos'], ['filete', 'filetes'], ['lámina', 'láminas']].forEach(([a, b]) => uni(a, b, 'n'));
@@ -154,6 +157,18 @@ const M = (() => {
     });
   }
 
+  /* ---------- valores opcionales: «Momento (varias): Desayuno, Cena» ---------- */
+  function grupos(lineas, usados) {
+    const g = lineas.map((l) => { const m = l.match(/^([^:]+):\s*(.+)$/); if (!m) return null; const varias = /\(varias?\)/i.test(m[1]); return { n: m[1].replace(/\(.*?\)/g, '').trim().slice(0, 40), varias, ops: [...new Set(m[2].split(',').map((x) => x.trim().slice(0, 40)).filter(Boolean))] }; }).filter((x) => x && x.n);
+    for (const u of usados || []) { const [n, ...r] = u.split(': '), v = r.join(': '); let x = g.find((y) => y.n === n); if (!x) g.push(x = { n, varias: true, ops: [] }); if (!x.ops.includes(v)) x.ops.push(v); }
+    return g;
+  }
+  // Dentro de un grupo basta con uno; entre grupos, todos
+  function cumple(tiene, pide) {
+    const g = {}; for (const p of pide) (g[p.split(': ')[0]] = g[p.split(': ')[0]] || []).push(p);
+    return Object.values(g).every((l) => l.some((p) => (tiene || []).includes(p)));
+  }
+
   /* ---------- buscar ---------- */
   const raiz = (w) => plano(singular1(plano(w)));
   const palabras = (s) => plano(s).split(/[^a-z0-9ñ]+/).filter((w) => w.length > 1).map(raiz);
@@ -208,6 +223,6 @@ const M = (() => {
     return t + '\n\n¡Buen provecho!';
   }
 
-  return { TIPOS, VINOS, REFS, esc, plano, nuevoId, iconoTipo, limpiar, ID, ingredientes, referencias, escalar, enTexto, catalogo, tieneIngrediente, contiene, media, mediaTxt, euros, fecha, tiempo, personas, textoCompra, textoReceta };
+  return { palabras, VALORES, grupos, cumple, TIPOS, VINOS, REFS, esc, plano, nuevoId, iconoTipo, limpiar, ID, ingredientes, referencias, escalar, enTexto, catalogo, tieneIngrediente, contiene, media, mediaTxt, euros, fecha, tiempo, personas, textoCompra, textoReceta };
 })();
 if (typeof module !== 'undefined') module.exports = M;

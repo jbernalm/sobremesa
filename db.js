@@ -50,7 +50,7 @@ const DB = (() => {
     if (!r) { n.pend = false; await guardar(n); return true; }
     if (r.col !== n.col) return false;
     const m = structuredClone(r); let hay = false;
-    for (const k of Object.keys(n.d)) if ((n.t[k] || 0) > (m.t[k] || 0) || !(k in m.d)) { if (JSON.stringify(m.d[k]) !== JSON.stringify(n.d[k])) hay = true; m.d[k] = n.d[k]; m.t[k] = n.t[k] || 0; }
+    for (const k of Object.keys(n.d)) if ((n.t[k] || 0) > (m.t[k] || 0) || !(k in m.d) || (!r.pend && n.t[k] === m.t[k])) { if (JSON.stringify(m.d[k]) !== JSON.stringify(n.d[k])) hay = true; m.d[k] = n.d[k]; m.t[k] = n.t[k] || 0; }
     if (n.creado && (!m.creado || n.creado < m.creado)) m.creado = n.creado;
     await guardar(m);
     return hay;
@@ -63,15 +63,16 @@ const DB = (() => {
 
   /* ---------- ajustes compartidos ---------- */
   const AJ = 'ajustes';
-  function ajustes() { const r = mapa.get(AJ); const d = r ? r.d : {}; return { p1: d.p1 || '', p2: d.p2 || '', tipos: d.tipos && d.tipos.length ? d.tipos : M.TIPOS }; }
+  function ajustes() { const r = mapa.get(AJ); const d = r ? r.d : {}; return { p1: d.p1 || '', p2: d.p2 || '', tipos: d.tipos && d.tipos.length ? d.tipos : M.TIPOS, valores: d.valores || M.VALORES }; }
 
   /* ---------- lo propio de este móvil ---------- */
-  const DEF = { tema: 'auto', quien: 0, despierta: true, url: '', clave: '', hoja: '', seq: 0, ultimo: 0, raciones: {}, hechos: {}, compra: {} };
+  const DEF = { tema: 'auto', quien: 0, despierta: true, url: '', clave: '', hoja: '', seq: 0, ultimo: 0, raciones: {}, hechos: {}, compra: {}, zona: 'cat', tempos: [], formato: 2 };
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
   const listaTxt = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').map((x) => x.slice(0, 200)).slice(0, 200) : []);
   function leerLocal() {
     let j = {}; try { j = obj(JSON.parse(localStorage.getItem(PRE + 'local'))); } catch (e) { /* valores por defecto */ }
-    const o = { ...DEF, raciones: {}, hechos: {}, compra: {} };
+    const o = { ...DEF, raciones: {}, hechos: {}, compra: {}, tempos: [] };
+    if (['cat', 'esp'].includes(j.zona)) o.zona = j.zona;
     if (['auto', 'claro', 'oscuro'].includes(j.tema)) o.tema = j.tema;
     if ([1, 2].includes(j.quien)) o.quien = j.quien;
     if (typeof j.despierta === 'boolean') o.despierta = j.despierta;
@@ -81,6 +82,8 @@ const DB = (() => {
     for (const [k, v] of Object.entries(obj(j.raciones))) if (M.ID.test(k) && Number.isInteger(v) && v > 0 && v < 100) o.raciones[k] = v;
     for (const [k, v] of Object.entries(obj(j.hechos))) if (M.ID.test(k)) o.hechos[k] = listaTxt(v);
     for (const [k, v] of Object.entries(obj(j.compra))) if (M.ID.test(k)) o.compra[k] = { tengo: listaTxt(obj(v).tengo), extras: listaTxt(obj(v).extras) };
+    for (const t of Array.isArray(j.tempos) ? j.tempos.slice(0, 20) : []) if (t && M.ID.test(t.rid) && M.ID.test(t.pid) && Number.isFinite(t.fin) && Number.isFinite(t.resta) && Number.isInteger(t.n)) o.tempos.push({ rid: t.rid, pid: t.pid, n: t.n, nombre: String(t.nombre || '').slice(0, 120), fin: t.fin, resta: t.resta });
+    if (j.formato !== 2) o.seq = 0; // al pasar a la v2 se vuelve a pedir todo: la v1 no guardaba los campos nuevos
     return o;
   }
   const urlValida = (u) => /^https:\/\/script\.google\.com\/[\w\-./]+\/exec$/.test(u);

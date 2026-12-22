@@ -3,8 +3,8 @@
 const $ = (s) => document.querySelector(s);
 const L = DB.local;
 const E = {
-  version: 'v1', ruta: { p: 'recetas' }, ed: null, conTengo: false, conRefs: false, modal: null, quieto: false, recargar: false, tarde: false,
-  recetas: { q: '', tipo: '', ing: [], orden: 'nuevas' }, vinos: { q: '', tipo: '', orden: 'nuevas' }, referencias: { q: '', tipo: '', orden: 'nuevas' }, destino: 'general',
+  version: 'v2', ruta: { p: 'recetas' }, ed: null, conTengo: false, conRefs: false, modal: null, quieto: false, recargar: false, tarde: false,
+  recetas: { q: '', tipo: '', ing: [], val: [], temp: false, orden: 'nuevas' }, vinos: { q: '', tipo: '', orden: 'nuevas' }, referencias: { q: '', tipo: '', orden: 'nuevas' }, destino: 'general', mes: new Date().getMonth(),
 };
 const TABS = [['recetas', 'cooking-pot', 'Recetas'], ['vinos', 'wine', 'Vinos'], ['referencias', 'bookmark-simple', 'Referencias'], ['ajustes', 'gear-six', 'Ajustes']];
 const esTab = (p) => TABS.some((t) => t[0] === p);
@@ -17,7 +17,7 @@ function pintar(y) {
   const { p } = E.ruta, r = act(), main = $('#main');
   let titulo = '', html = '', pie = '', acciones = '';
   if (['receta', 'compra', 'enviar', 'vino', 'referencia'].includes(p) && !r) { titulo = 'No está'; html = '<div class="vacio"><h2>Ya no existe</h2><p>Se ha borrado, quizá desde el otro móvil.</p></div>'; }
-  else if (p === 'recetas') { titulo = 'Recetas'; html = V.recetas(E.recetas); } else if (p === 'vinos') { titulo = 'Vinos'; html = V.vinos(E.vinos); } else if (p === 'referencias') { titulo = 'Referencias'; html = V.referencias(E.referencias); } else if (p === 'ajustes') { titulo = 'Ajustes'; html = V.ajustes(); } else if (p === 'ayuda') { titulo = 'Ayuda'; html = V.ayuda(); }
+  else if (p === 'recetas') { titulo = 'Recetas'; html = V.recetas(E.recetas); } else if (p === 'vinos') { titulo = 'Vinos'; html = V.vinos(E.vinos); } else if (p === 'referencias') { titulo = 'Referencias'; html = V.referencias(E.referencias); } else if (p === 'ajustes') { titulo = 'Ajustes'; html = V.ajustes(); } else if (p === 'temporada') { titulo = 'De temporada'; html = V.calendario(E.mes); } else if (p === 'ayuda') { titulo = 'Ayuda'; html = V.ayuda(); }
   else if (p === 'receta') { html = V.receta(r, com(r), L.quien); acciones = `<button class="b-ico" data-a="editar" aria-label="Editar">${ico('pencil-simple')}</button>`; }
   else if (p === 'referencia') { html = V.referencia(r); acciones = `<button class="b-ico" data-a="editar" aria-label="Editar">${ico('pencil-simple')}</button>`; }
   else if (p === 'vino') { html = V.vino(r, L.quien); acciones = `<button class="b-ico" data-a="editar" aria-label="Editar">${ico('pencil-simple')}</button>`; }
@@ -33,7 +33,7 @@ function pintar(y) {
   main.innerHTML = html; $('#pie').innerHTML = pie;
   $('#nav').innerHTML = TABS.map(([k, i, t]) => `<button data-a="tab" data-x="${k}" class="${k === p ? 'activo' : ''}"${k === p ? ' aria-current="page"' : ''}>${ico(i)}<span>${t}</span></button>`).join('');
   document.body.className = `p-${p}${esTab(p) ? '' : ' sin-nav'}`;
-  nube(); fotos(main); despierta();
+  nube(); fotos(main); despierta(); tempos(); const cm = $('#meses .activo'); if (cm) $('#meses').scrollLeft = cm.offsetLeft - 60;
   document.querySelectorAll('textarea').forEach(alto);
   scrollTo(0, y || 0);
 }
@@ -56,6 +56,18 @@ function nube() {
   b.className = `nube b-ico${!on ? ' apagada' : Sync.error ? ' mal' : ''}${Sync.activa ? ' girando' : ''}`;
   b.innerHTML = ico(!on || Sync.error ? 'cloud-slash' : Sync.activa ? 'arrows-clockwise' : n ? 'cloud-arrow-up' : 'cloud-check') + (on && n ? `<i>${n}</i>` : '');
   b.setAttribute('aria-label', !on ? 'Sin conectar con el otro móvil' : n ? `${n} cambios sin enviar. Sincronizar` : 'Todo sincronizado');
+}
+/* ---------- temporizadores ---------- */
+function tempos(solo) {
+  const c = $('#tempos'), l = L.tempos;
+  if (!solo || c.children.length !== l.length) c.innerHTML = l.map((t) => `<div class="tp" data-r="${t.rid}" data-p="${t.pid}"><button class="tp-n" data-a="tpVer" data-x="${t.rid}">${ico(Tempo.acabado(t) ? 'bell-ringing' : 'timer')}<span><b></b><small>Paso ${t.n} · ${M.esc(t.nombre)}</small></span></button><button class="b-ico" data-a="tpPausa" data-x="${t.rid}|${t.pid}"></button><button class="btn txt" data-a="tpMas" data-x="${t.rid}|${t.pid}" aria-label="Un minuto más">+1</button><button class="b-ico" data-a="tpQuitar" data-x="${t.rid}|${t.pid}" aria-label="Quitar temporizador">${ico('x')}</button></div>`).join('');
+  l.forEach((t, i) => {
+    const f = c.children[i], fin = Tempo.acabado(t), est = fin ? 'fin' : t.fin ? 'va' : 'para';
+    f.querySelector('b').textContent = fin ? Tempo.hace(t) : Tempo.reloj(Tempo.resta(t));
+    if (f.dataset.e !== est) { f.dataset.e = est; const b = f.querySelector('[data-a=tpPausa]'); b.hidden = fin; b.innerHTML = ico(t.fin ? 'pause' : 'play'); b.setAttribute('aria-label', t.fin ? 'Pausar' : 'Seguir'); f.querySelector('.tp-n .ico').outerHTML = ico(fin ? 'bell-ringing' : 'timer'); }
+  });
+  document.documentElement.style.setProperty('--tempos', `${l.length ? c.offsetHeight : 0}px`);
+  document.querySelectorAll('[data-tp]').forEach((b) => { const [r, p] = b.dataset.tp.split('|'), t = Tempo.uno(r, p); b.classList.toggle('va', !!t); if (t) b.querySelector('span').textContent = Tempo.acabado(t) ? '¡Tiempo!' : Tempo.reloj(Tempo.resta(t)) + (t.fin ? '' : ' · en pausa'); else { const s = ((act() || { d: {} }).d.pasos || []).find((x) => x.id === p); if (s && s.m) b.querySelector('span').textContent = M.tiempo(s.m); } });
 }
 let relojAviso;
 function aviso(t) { const a = $('#aviso'); a.textContent = t; a.classList.add('ver'); clearTimeout(relojAviso); relojAviso = setTimeout(() => a.classList.remove('ver'), 3200); }
@@ -96,7 +108,7 @@ const confirmar = async (t, x, si) => (await dialogo(t, x, [['si', si, 'pri'], [
 /* ---------- pantalla encendida ---------- */
 let bloqueoPantalla = null;
 async function despierta() {
-  const quiere = L.despierta && E.ruta.p === 'receta' && document.visibilityState === 'visible';
+  const quiere = ((L.despierta && E.ruta.p === 'receta') || Tempo.enMarcha()) && document.visibilityState === 'visible';
   try {
     if (quiere && !bloqueoPantalla && navigator.wakeLock) { bloqueoPantalla = await navigator.wakeLock.request('screen'); bloqueoPantalla.addEventListener('release', () => { bloqueoPantalla = null; }); } else if (!quiere && bloqueoPantalla) { await bloqueoPantalla.release(); bloqueoPantalla = null; }
   } catch (e) { bloqueoPantalla = null; }
@@ -109,7 +121,7 @@ function tema() {
 
 /* ---------- editor ---------- */
 function abrirEditor(col, id, d) {
-  const base = col === 'receta' ? { nombre: '', tipo: '', comensales: 4, tiempo: 0, ingredientes: '', pasos: [], refs: '', foto: '' } : col === 'referencia' ? { nombre: '', tipo: 'Receta', url: '', notas: '', foto: '' } : { nombre: '', bodega: '', tipo: '', do: '', anada: '', precio: null, lugar: '', notas: '', refs: '', foto: '' };
+  const base = col === 'receta' ? { nombre: '', tipo: '', comensales: 4, tiempo: 0, ingredientes: '', pasos: [], valores: [], refs: '', foto: '' } : col === 'referencia' ? { nombre: '', tipo: 'Receta', url: '', notas: '', foto: '' } : { nombre: '', bodega: '', tipo: '', do: '', anada: '', precio: null, lugar: '', notas: '', refs: '', foto: '' };
   const r = id && DB.uno(id), ini = { ...base };
   if (r) for (const k of Object.keys(base)) if (r.d[k] !== undefined) ini[k] = structuredClone(r.d[k]);
   if (col === 'receta' && !ini.pasos.length) ini.pasos = [{ id: M.nuevoId(), x: '', f: '' }];
@@ -141,6 +153,42 @@ async function ponerFoto(archivo) {
     pintarFotos(); apuntar(); $('#aviso').classList.remove('ver');
   } catch (e) { aviso('No se ha podido leer la foto'); }
 }
+/* Pegar: primero el portapapeles; si el navegador no deja, una zona donde mantener pulsado */
+async function pegar() {
+  let items = null;
+  try { items = navigator.clipboard && navigator.clipboard.read ? await navigator.clipboard.read() : null; } catch (e) { items = null; }
+  if (items) {
+    for (const i of items) { const t = i.types.find((x) => x.startsWith('image/')); if (t) { ponerFoto(await i.getType(t)); return; } }
+    for (const t of ['text/plain', 'text/html']) for (const i of items) if (i.types.includes(t)) { const u = urlDe(await (await i.getType(t)).text(), t); if (u) { desdeEnlace(u); return; } }
+  }
+  await abrirModal(`<h2>Pega aquí la imagen</h2><p>Mantén pulsado en el recuadro y elige «Pegar». Vale una imagen copiada o su enlace.</p><div id="zona" class="zona-pegar" contenteditable="true" role="textbox" aria-label="Zona para pegar"></div><div class="ops"><button class="btn sec" data-a="modal" data-x="">Cancelar</button></div>`);
+}
+function urlDe(t, tipo) {
+  if (tipo === 'text/html') { const i = new DOMParser().parseFromString(t, 'text/html').querySelector('img'); t = i ? i.getAttribute('src') || '' : ''; }
+  t = t.trim(); return /^(https?:\/\/\S+|data:image\/[\w+.-]+[;,]\S+)$/i.test(t) ? t : '';
+}
+async function desdeEnlace(u) {
+  aviso('Descargando la imagen…');
+  try {
+    const r = await fetch(u.replace(/^http:/i, 'https:'), { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    const b = r.ok ? await r.blob() : null;
+    if (!b || !/^image\//.test(b.type) || b.size > 25e6) throw new Error('no');
+    await ponerFoto(b);
+  } catch (e) { aviso('Esa web no deja leer la imagen por su enlace. Mantén pulsada la imagen, elige «Copiar imagen» y pégala aquí'); }
+}
+function alPegar(ev) {
+  if (!E.ed) return;
+  const D = ev.clipboardData, zona = ev.target.closest && ev.target.closest('#zona');
+  const f = D && [...D.files].find((x) => x.type.startsWith('image/'));
+  if (!f && !zona) return; // texto normal en un campo
+  ev.preventDefault();
+  const u = f ? '' : urlDe(D.getData('text/plain'), 'text/plain') || urlDe(D.getData('text/html'), 'text/html');
+  if (!zona) { const p = ev.target.dataset && ev.target.dataset.paso; E.destino = p ? Number(p) : 'general'; }
+  if (!f && !u) { aviso('Eso no es una imagen ni su enlace'); return; }
+  const sigue = () => (f ? ponerFoto(f) : desdeEnlace(u));
+  if (zona && E.modal) { E.modal.con(''); setTimeout(sigue, 50); } else sigue();
+}
+document.addEventListener('paste', alPegar);
 function pintarFotos() { const d = E.ed.d; if (E.destino === 'general') trozo('#ed-foto', V.ponFoto(d.foto, 'general', { receta: 'Foto del plato', vino: 'Foto de la botella', referencia: 'Foto (la página de un libro, por ejemplo)' }[E.ed.col])); else trozo('#ed-pasos', V.edPasos(d)); }
 
 /* ---------- compartir ---------- */
@@ -155,16 +203,30 @@ function listaCat(q) {
   return l.map((c) => `<button class="chip${E.recetas.ing.includes(c.k) ? ' activo' : ''}" data-a="marcarIng" data-x="${M.esc(c.k)}" aria-pressed="${E.recetas.ing.includes(c.k)}">${M.esc(c.n)} <small>${c.v}</small></button>`).join('') || '<p class="nota-pie">No hay ningún ingrediente así.</p>';
 }
 
+const listaVal = () => { const us = [...new Set(DB.todos('receta').flatMap((r) => r.d.valores || []))]; return M.grupos(DB.ajustes().valores, us).map((g) => `<div class="campo"><span>${M.esc(g.n)}</span><div class="chips envuelve">${g.ops.map((o) => { const k = `${g.n}: ${o}`; return V.chip('marcarVal', k, `${M.esc(o)} <small>${DB.todos('receta').filter((r) => (r.d.valores || []).includes(k)).length}</small>`, E.recetas.val.includes(k)); }).join('')}</div></div>`).join(''); };
+
 /* ---------- acciones ---------- */
 const A = {
   tab(x) { if (x === E.ruta.p) { scrollTo(0, 0); return; } if (x === 'recetas') atras(); else if (E.ruta.p === 'recetas') ir(x); else sustituir(x); },
   atras, ir: (x) => ir(x, E.ruta.id), receta: (x) => ir('receta', x), vino: (x) => ir('vino', x), referencia: (x) => ir('referencia', x),
   modal: (x) => E.modal && E.modal.con(x),
   tipo(x) { E[E.ruta.p].tipo = x; const s = $('.chips').scrollLeft; repintar(); $('.chips').scrollLeft = s; },
-  quitarFiltros() { Object.assign(E[E.ruta.p], { q: '', tipo: '' }, E.ruta.p === 'recetas' ? { ing: [] } : {}); pintar(); },
+  quitarFiltros() { Object.assign(E[E.ruta.p], { q: '', tipo: '' }, E.ruta.p === 'recetas' ? { ing: [], val: [], temp: false } : {}); pintar(); },
   quitarIng(x) { E.recetas.ing = E.recetas.ing.filter((k) => k !== x); repintar(); },
   async elegirIng() { await abrirModal(`<h2>Recetas con…</h2><div class="buscador">${ico('magnifying-glass')}<input type="search" id="q-ing" placeholder="Buscar ingrediente" autocomplete="off" aria-label="Buscar ingrediente"></div><div class="chips envuelve" id="cat">${listaCat('')}</div><div class="ops"><button class="btn pri" data-a="modal" data-x="ok">Ver recetas</button></div>`, 'hoja'); repintar(); },
   marcarIng(x) { const i = E.recetas.ing; E.recetas.ing = i.includes(x) ? i.filter((k) => k !== x) : [...i, x]; $('#cat').innerHTML = listaCat($('#q-ing').value); },
+  deTemporada() { E.recetas.temp = !E.recetas.temp; repintar(); },
+  quitarVal(x) { E.recetas.val = E.recetas.val.filter((v) => v !== x); repintar(); },
+  async elegirVal() { await abrirModal(`<h2>Valores</h2><div id="vals">${listaVal()}</div><div class="ops"><button class="btn pri" data-a="modal" data-x="ok">Ver recetas</button></div>`, 'hoja'); repintar(); },
+  marcarVal(x) { const v = E.recetas.val; E.recetas.val = v.includes(x) ? v.filter((k) => k !== x) : [...v, x]; $('#vals').innerHTML = listaVal(); },
+  edVal(x) { const d = E.ed.d, g = x.split(': ')[0], def = M.grupos(DB.ajustes().valores, d.valores).find((y) => y.n === g); d.valores = d.valores.includes(x) ? d.valores.filter((v) => v !== x) : [...d.valores.filter((v) => def.varias || !v.startsWith(`${g}: `)), x]; trozo('#ed-val', V.edVal(d)); apuntar(); },
+  zona(x) { L.zona = x; DB.guardarLocal(); repintar(); },
+  mes(x) { E.mes = Number(x); repintar(); },
+  recetasCon(x) { Object.assign(E.recetas, { q: x, tipo: '', ing: [], val: [], temp: false }); ir('recetas'); },
+  tempo(x) { const r = act(), n = r.d.pasos.findIndex((p) => p.id === x), t = Tempo.uno(r.id, x); if (!t) Tempo.empezar(r.id, x, n + 1, r.d.nombre, r.d.pasos[n].m); else if (Tempo.acabado(t)) Tempo.quitar(r.id, x); else Tempo.pausa(r.id, x); },
+  tpPausa: (x) => Tempo.pausa(...x.split('|')), tpMas: (x) => Tempo.mas(...x.split('|')), tpQuitar: (x) => Tempo.quitar(...x.split('|')),
+  tpVer(x) { if (E.ruta.p === 'editor' || (E.ruta.p === 'receta' && E.ruta.id === x) || !DB.uno(x)) return; ir('receta', x); },
+  pegar(x) { E.destino = x === 'general' ? x : Number(x); return pegar(); },
   nuevo: () => abrirEditor({ vinos: 'vino', referencias: 'referencia' }[E.ruta.p] || 'receta'),
   editar: () => abrirEditor(E.ruta.p, E.ruta.id),
   seguirBorrador() { const b = DB.borrador.leer(); if (b) abrirEditor(b.col, b.id, b.d); },
@@ -239,11 +301,11 @@ document.addEventListener('input', (ev) => {
   if (t.id === 'q-ing') { $('#cat').innerHTML = listaCat(t.value); return; }
   if (D.l) { const v = t.value.trim(); if (D.l === 'url' && v && !DB.urlValida(v)) return; L[D.l] = v; DB.guardarLocal(); return; }
   if (!E.ed) return;
-  if (D.paso) {
+  if (D.min) { const m = Math.min(1440, parseInt(t.value, 10) || 0), p = E.ed.d.pasos[Number(D.min)]; if (m) p.m = m; else delete p.m; } else if (D.paso) {
     const n = Number(D.paso), l = t.value.split(/\n+/).map((s) => s.trim()).filter(Boolean);
     if (ev.inputType === 'insertFromPaste' && l.length > 1) { // pasos pegados de golpe
       const limpios = l.map((s) => s.replace(/^(?:paso\s*)?\d+\s*[.)\-:º]+\s*/i, '')).filter((s) => s && !/^(preparaci[oó]n|elaboraci[oó]n|pasos):?$/i.test(s));
-      E.ed.d.pasos.splice(n, 1, ...limpios.map((x, i) => ({ id: i ? M.nuevoId() : E.ed.d.pasos[n].id, x, f: i ? '' : E.ed.d.pasos[n].f })));
+      E.ed.d.pasos.splice(n, 1, ...limpios.map((x, i) => ({ id: i ? M.nuevoId() : E.ed.d.pasos[n].id, x, f: i ? '' : E.ed.d.pasos[n].f, ...(!i && E.ed.d.pasos[n].m ? { m: E.ed.d.pasos[n].m } : {}) })));
       trozo('#ed-pasos', V.edPasos(E.ed.d));
     } else E.ed.d.pasos[n].x = t.value;
   } else if (D.c) {
@@ -260,7 +322,7 @@ document.addEventListener('change', async (ev) => {
   if (D.l === 'url' && t.value.trim() && !DB.urlValida(t.value.trim())) { aviso('La URL tiene que ser de script.google.com y acabar en /exec'); return; }
   if (D.l && Sync.lista()) { Sync.ya(); return; }
   if (D.aj) {
-    const v = D.aj === 'tipos' ? [...new Set(t.value.split('\n').map((s) => s.trim()).filter(Boolean))] : t.value.trim();
+    const v = D.aj === 'valores' ? t.value.split('\n').map((s) => s.trim()).filter((s) => /^[^:]+:\s*\S/.test(s)) : D.aj === 'tipos' ? [...new Set(t.value.split('\n').map((s) => s.trim()).filter(Boolean))] : t.value.trim();
     await DB.cambiar(DB.AJ, 'ajustes', { [D.aj]: v }); trozo('#aj-quien', V.quien());
   }
 });
@@ -301,7 +363,8 @@ async function arrancar() {
     ir('referencias'); abrirEditor('referencia', null, { nombre: (titulo || resto.split('\n')[0] || (x ? x.t : '')).slice(0, 160), url: x ? x.url : '', notas: titulo || resto.includes('\n') ? resto : '' });
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  Sync.ya();
+  Tempo.alPintar = tempos; Tempo.alCambiar = despierta; Tempo.arrancar(); tempos();
+  DB.guardarLocal(); Sync.ya();
   addEventListener('online', () => Sync.ya());
   setInterval(() => { if (document.visibilityState === 'visible') Sync.ya(); }, 120000);
   document.addEventListener('visibilitychange', () => {

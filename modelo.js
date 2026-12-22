@@ -17,15 +17,17 @@ const M = (() => {
   const txt = (n) => (v) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, n) : '');
   const ent = (min, max, def) => (v) => (Number.isInteger(v) && v >= min && v <= max ? v : def);
   const foto = (v) => (typeof v === 'string' && ID.test(v) ? v : '');
-  const nota = ent(0, 5, 0);
+  const nota = ent(0, 5, 0), nota10 = ent(0, 10, 0); // n1 y n2: estrellas de la v1 y la v2; x1 y x2: del 1 al 10
+  // Encuadre de una foto: [x %, y %, ampliación]
+  const enc = (v) => (Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) ? [Math.min(100, Math.max(0, v[0])), Math.min(100, Math.max(0, v[1])), Math.min(5, Math.max(1, v[2]))].map((x) => Math.round(x * 100) / 100) : [50, 50, 1]);
   const ESQ = {
-    receta: { nombre: txt(120), tipo: txt(40), comensales: ent(1, 99, 4), tiempo: ent(0, 9999, 0), ingredientes: txt(8000), refs: txt(4000), foto, n1: nota, n2: nota,
+    receta: { nombre: txt(120), tipo: txt(40), comensales: ent(1, 99, 4), tiempo: ent(0, 9999, 0), ingredientes: txt(8000), refs: txt(4000), foto, n1: nota, n2: nota, x1: nota10, x2: nota10, enc,
       pasos: (v) => (Array.isArray(v) ? v : []).slice(0, 60).filter((p) => p && typeof p === 'object')
-        .map((p) => ({ id: ID.test(p.id) ? p.id : nuevoId(), x: txt(3000)(p.x), f: foto(p.f), ...(ent(1, 1440, 0)(p.m) ? { m: p.m } : {}) })),
+        .map((p) => ({ id: ID.test(p.id) ? p.id : nuevoId(), x: txt(3000)(p.x), f: foto(p.f), ...(ent(1, 1440, 0)(p.m) ? { m: p.m } : {}), ...(p.f && Array.isArray(p.e) ? { e: enc(p.e) } : {}) })),
       valores: (v) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && /^[^:]+: ./.test(x)).map((x) => x.slice(0, 90)).slice(0, 40) },
-    vino: { nombre: txt(120), bodega: txt(120), tipo: txt(40), do: txt(80), anada: txt(10), lugar: txt(120), notas: txt(3000), refs: txt(4000), foto, n1: nota, n2: nota,
+    vino: { nombre: txt(120), bodega: txt(120), tipo: txt(40), do: txt(80), anada: txt(10), lugar: txt(120), notas: txt(3000), refs: txt(4000), foto, n1: nota, n2: nota, x1: nota10, x2: nota10, enc,
       precio: (v) => (typeof v === 'number' && isFinite(v) && v >= 0 && v < 100000 ? Math.round(v * 100) / 100 : null) },
-    referencia: { nombre: txt(160), tipo: (v) => (REFS.some((r) => r[0] === v) ? v : 'Receta'), url: txt(1000), notas: txt(3000), foto },
+    referencia: { nombre: txt(160), tipo: (v) => (REFS.some((r) => r[0] === v) ? v : 'Receta'), url: txt(1000), notas: txt(3000), foto, enc },
     comentario: { de: foto, autor: ent(1, 2, 1), x: txt(2000) },
     ajustes: { p1: txt(30), p2: txt(30),
       tipos: (v) => (Array.isArray(v) ? v.map(txt(40)).map((s) => s.trim()).filter(Boolean).slice(0, 40) : TIPOS.slice()),
@@ -50,7 +52,8 @@ const M = (() => {
   uni('g', 'g', 'peso', 'gr', 'grs', 'gramo', 'gramos'); uni('mg', 'mg', 'peso'); uni('kg', 'kg', 'kilo', 'kilo', 'kilos', 'kgs');
   uni('ml', 'ml', 'peso', 'mililitro', 'mililitros'); uni('cl', 'cl', 'peso'); uni('dl', 'dl', 'kilo'); uni('l', 'l', 'litro', 'litro', 'litros');
   uni('cda.', 'cdas.', 'n', 'cda', 'cdas', 'cucharada', 'cucharadas', 'cuchara', 'cucharas'); uni('cdita.', 'cditas.', 'n', 'cdita', 'cditas', 'cdta', 'cdtas', 'cucharadita', 'cucharaditas', 'cucharita', 'cucharitas');
-  uni('unidad', 'unidades', 'n', 'ud', 'uds', 'u');
+  uni('unidad', 'unidades', 'n', 'ud', 'uds', 'u'); uni('oz', 'oz', 'n', 'ounce', 'ounces'); uni('lb', 'lb', 'n', 'pound', 'pounds', 'lbs');
+  [['cup', 'taza', 'tazas'], ['cups', 'taza', 'tazas'], ['tbsp', 'cda.', 'cdas.'], ['tablespoon', 'cda.', 'cdas.'], ['tablespoons', 'cda.', 'cdas.'], ['tsp', 'cdita.', 'cditas.'], ['teaspoon', 'cdita.', 'cditas.'], ['teaspoons', 'cdita.', 'cditas.']].forEach(([v, s, p]) => { UNI[v] = [s, p, 'n']; });
   [['taza', 'tazas'], ['vaso', 'vasos'], ['copa', 'copas'], ['diente', 'dientes'], ['lata', 'latas'], ['bote', 'botes'], ['tarro', 'tarros'], ['rebanada', 'rebanadas'], ['loncha', 'lonchas'], ['rodaja', 'rodajas'],
     ['hoja', 'hojas'], ['rama', 'ramas'], ['ramita', 'ramitas'], ['sobre', 'sobres'], ['paquete', 'paquetes'], ['trozo', 'trozos'], ['manojo', 'manojos'], ['filete', 'filetes'], ['lámina', 'láminas']].forEach(([a, b]) => uni(a, b, 'n'));
   [['pizca', 'pizcas'], ['puñado', 'puñados'], ['chorro', 'chorros'], ['chorrito', 'chorritos']].forEach(([a, b]) => uni(a, b, 'entero'));
@@ -195,7 +198,8 @@ const M = (() => {
   }
   const contiene = (textos, q) => { const t = plano(textos.join(' ')); return plano(q).split(/\s+/).filter(Boolean).every((p) => t.includes(p) || t.includes(raiz(p))); };
 
-  const media = (d) => { const v = [d.n1, d.n2].filter((n) => n > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
+  const punt = (d, n) => (d['x' + n] !== undefined ? d['x' + n] : (d['n' + n] || 0) * 2);
+  const media = (d) => { const v = [punt(d, 1), punt(d, 2)].filter((n) => n > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
   const mediaTxt = (d) => coma(media(d), 1);
   const euros = (n) => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
   const fecha = (ms) => new Date(ms).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -223,6 +227,6 @@ const M = (() => {
     return t + '\n\n¡Buen provecho!';
   }
 
-  return { palabras, VALORES, grupos, cumple, TIPOS, VINOS, REFS, esc, plano, nuevoId, iconoTipo, limpiar, ID, ingredientes, referencias, escalar, enTexto, catalogo, tieneIngrediente, contiene, media, mediaTxt, euros, fecha, tiempo, personas, textoCompra, textoReceta };
+  return { palabras, VALORES, grupos, cumple, TIPOS, VINOS, REFS, esc, plano, nuevoId, iconoTipo, limpiar, ID, ingredientes, referencias, escalar, enTexto, catalogo, tieneIngrediente, contiene, punt, media, mediaTxt, euros, fecha, tiempo, personas, textoCompra, textoReceta };
 })();
 if (typeof module !== 'undefined') module.exports = M;

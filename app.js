@@ -3,7 +3,7 @@
 const $ = (s) => document.querySelector(s);
 const L = DB.local;
 const E = {
-  version: 'v2', ruta: { p: 'recetas' }, ed: null, conTengo: false, conRefs: false, modal: null, quieto: false, recargar: false, tarde: false,
+  version: 'v3', ruta: { p: 'recetas' }, ed: null, conTengo: false, conRefs: false, modal: null, quieto: false, recargar: false, tarde: false,
   recetas: { q: '', tipo: '', ing: [], val: [], temp: false, orden: 'nuevas' }, vinos: { q: '', tipo: '', orden: 'nuevas' }, referencias: { q: '', tipo: '', orden: 'nuevas' }, destino: 'general', mes: new Date().getMonth(),
 };
 const TABS = [['recetas', 'cooking-pot', 'Recetas'], ['vinos', 'wine', 'Vinos'], ['referencias', 'bookmark-simple', 'Referencias'], ['ajustes', 'gear-six', 'Ajustes']];
@@ -46,6 +46,7 @@ const trozo = (s, html) => { const n = $(s); if (n) { n.innerHTML = html; fotos(
 function fotos(raiz) {
   raiz.querySelectorAll('img[data-foto]').forEach(async (i) => {
     const u = await DB.url(i.dataset.foto, !!i.dataset.mini).catch(() => null);
+    if (i.dataset.enc) encuadre(i, i.dataset.enc.split(' ').map(Number));
     if (u) { i.onload = () => i.classList.add('lista'); i.src = u; } else i.classList.add('falta');
   });
 }
@@ -70,7 +71,7 @@ function tempos(solo) {
   document.querySelectorAll('[data-tp]').forEach((b) => { const [r, p] = b.dataset.tp.split('|'), t = Tempo.uno(r, p); b.classList.toggle('va', !!t); if (t) b.querySelector('span').textContent = Tempo.acabado(t) ? '¡Tiempo!' : Tempo.reloj(Tempo.resta(t)) + (t.fin ? '' : ' · en pausa'); else { const s = ((act() || { d: {} }).d.pasos || []).find((x) => x.id === p); if (s && s.m) b.querySelector('span').textContent = M.tiempo(s.m); } });
 }
 let relojAviso;
-function aviso(t) { const a = $('#aviso'); a.textContent = t; a.classList.add('ver'); clearTimeout(relojAviso); relojAviso = setTimeout(() => a.classList.remove('ver'), 3200); }
+function aviso(t, ms) { const a = $('#aviso'); a.textContent = t; a.classList.add('ver'); clearTimeout(relojAviso); relojAviso = setTimeout(() => a.classList.remove('ver'), ms || Math.max(3200, t.length * 60)); }
 
 /* ---------- navegación con el «atrás» del móvil ---------- */
 function ir(p, id) { history.replaceState({ ...E.ruta, y: scrollY }, ''); E.ruta = { p, id }; history.pushState(E.ruta, ''); pintar(); }
@@ -121,7 +122,7 @@ function tema() {
 
 /* ---------- editor ---------- */
 function abrirEditor(col, id, d) {
-  const base = col === 'receta' ? { nombre: '', tipo: '', comensales: 4, tiempo: 0, ingredientes: '', pasos: [], valores: [], refs: '', foto: '' } : col === 'referencia' ? { nombre: '', tipo: 'Receta', url: '', notas: '', foto: '' } : { nombre: '', bodega: '', tipo: '', do: '', anada: '', precio: null, lugar: '', notas: '', refs: '', foto: '' };
+  const base = col === 'receta' ? { nombre: '', tipo: '', comensales: 4, tiempo: 0, ingredientes: '', pasos: [], valores: [], refs: '', foto: '', enc: [50, 50, 1] } : col === 'referencia' ? { nombre: '', tipo: 'Receta', url: '', notas: '', foto: '', enc: [50, 50, 1] } : { nombre: '', bodega: '', tipo: '', do: '', anada: '', precio: null, lugar: '', notas: '', refs: '', foto: '', enc: [50, 50, 1] };
   const r = id && DB.uno(id), ini = { ...base };
   if (r) for (const k of Object.keys(base)) if (r.d[k] !== undefined) ini[k] = structuredClone(r.d[k]);
   if (col === 'receta' && !ini.pasos.length) ini.pasos = [{ id: M.nuevoId(), x: '', f: '' }];
@@ -144,15 +145,45 @@ async function guardar() {
   cerrarEditor(); aviso('Guardado');
   if (id) atras(); else sustituir(col, nid);
 }
-async function ponerFoto(archivo) {
+async function ponerFoto(archivo, sinAjustar) {
   if (!archivo || !E.ed) return;
   aviso('Preparando la foto…');
   try {
     const f = await DB.ponerFoto(archivo);
-    if (E.destino === 'general') { E.ed.d.foto = f; } else if (E.ed.d.pasos[E.destino]) E.ed.d.pasos[E.destino].f = f;
+    if (!E.ed) return;
+    if (E.destino === 'general') { E.ed.d.foto = f; E.ed.d.enc = [50, 50, 1]; } else if (E.ed.d.pasos[E.destino]) { E.ed.d.pasos[E.destino].f = f; delete E.ed.d.pasos[E.destino].e; }
     pintarFotos(); apuntar(); $('#aviso').classList.remove('ver');
-  } catch (e) { aviso('No se ha podido leer la foto'); }
+  } catch (e) { aviso('No se ha podido leer la foto'); return; }
+  if (!sinAjustar) ajustar(E.destino);
 }
+/* Mover con un dedo y ampliar con dos (o con la barra). Se guarda la posición, no se recorta */
+async function ajustar(x) {
+  const d = E.ed.d, gen = x === 'general', id = gen ? d.foto : d.pasos[x] && d.pasos[x].f; if (!id || E.modal) return;
+  let [px, py, z] = (gen ? d.enc : d.pasos[x].e) || [50, 50, 1];
+  const fin = abrirModal(`<h2>Ajusta la foto</h2><p>Muévela con el dedo y amplíala con dos.</p><div class="marco ${!gen ? 'paso' : E.ed.col === 'vino' ? 'cuadrado' : ''}" id="marco"><img data-foto="${M.esc(id)}" alt="" draggable="false"></div><label class="zoom">${ico('minus')}<span class="oculto">Ampliar</span><input type="range" id="zoom" min="1" max="4" step="0.01">${ico('plus')}</label><div class="ops dos-b"><button class="btn sec" data-a="modal" data-x="centro">Centrar</button><button class="btn pri" data-a="modal" data-x="ok">Listo</button></div>`);
+  const m = $('#marco'), img = m.querySelector('img'), barra = $('#zoom'), dedos = new Map();
+  const pon = () => { encuadre(img, [px, py, z]); barra.value = z; };
+  const caja = () => { const W = m.clientWidth, H = m.clientHeight, s = Math.max(W / (img.naturalWidth || W), H / (img.naturalHeight || H)) * z; return { W, H, dw: (img.naturalWidth || W) * s, dh: (img.naturalHeight || H) * s }; };
+  const lim = (v) => Math.min(100, Math.max(0, v));
+  const mueve = (dx, dy) => { const c = caja(); if (c.dw - c.W > 0.5) px = lim(px - dx / (c.dw - c.W) * 100); if (c.dh - c.H > 0.5) py = lim(py - dy / (c.dh - c.H) * 100); };
+  const amplia = (nz, fx, fy) => { const a = caja(), u = (fx + px / 100 * (a.dw - a.W)) / a.dw, v = (fy + py / 100 * (a.dh - a.H)) / a.dh; z = Math.min(4, Math.max(1, nz)); const c = caja(); if (c.dw - c.W > 0.5) px = lim((u * c.dw - fx) / (c.dw - c.W) * 100); if (c.dh - c.H > 0.5) py = lim((v * c.dh - fy) / (c.dh - c.H) * 100); };
+  const medio = () => { const [p, q] = [...dedos.values()], r = m.getBoundingClientRect(); return { x: (p.x + q.x) / 2 - r.left, y: (p.y + q.y) / 2 - r.top, d: Math.hypot(p.x - q.x, p.y - q.y) }; };
+  m.addEventListener('pointerdown', (ev) => { ev.preventDefault(); try { m.setPointerCapture(ev.pointerId); } catch (e) { /* da igual */ } dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); });
+  m.addEventListener('pointermove', (ev) => {
+    const p = dedos.get(ev.pointerId); if (!p) return;
+    if (dedos.size === 2) { const a = medio(); dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); const b = medio(); mueve(b.x - a.x, b.y - a.y); if (a.d > 0) amplia(z * b.d / a.d, b.x, b.y); } else if (dedos.size === 1) { mueve(ev.clientX - p.x, ev.clientY - p.y); dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); }
+    pon();
+  });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) m.addEventListener(t, (ev) => dedos.delete(ev.pointerId));
+  m.addEventListener('wheel', (ev) => { ev.preventDefault(); const r = m.getBoundingClientRect(); amplia(z * (ev.deltaY < 0 ? 1.1 : 1 / 1.1), ev.clientX - r.left, ev.clientY - r.top); pon(); }, { passive: false });
+  barra.addEventListener('input', () => { amplia(Number(barra.value), m.clientWidth / 2, m.clientHeight / 2); pon(); });
+  pon();
+  const r = await fin; if (!r || !E.ed) return;
+  const v = r === 'centro' ? [50, 50, 1] : [px, py, z].map((n) => Math.round(n * 100) / 100);
+  if (gen) d.enc = v; else if (d.pasos[x]) d.pasos[x].e = v;
+  E.destino = x; pintarFotos(); apuntar();
+}
+function encuadre(img, [x, y, z]) { img.style.objectPosition = img.style.transformOrigin = `${x}% ${y}%`; img.style.transform = z > 1 ? `scale(${z})` : ''; }
 /* Pegar: primero el portapapeles; si el navegador no deja, una zona donde mantener pulsado */
 async function pegar() {
   let items = null;
@@ -167,14 +198,48 @@ function urlDe(t, tipo) {
   if (tipo === 'text/html') { const i = new DOMParser().parseFromString(t, 'text/html').querySelector('img'); t = i ? i.getAttribute('src') || '' : ''; }
   t = t.trim(); return /^(https?:\/\/\S+|data:image\/[\w+.-]+[;,]\S+)$/i.test(t) ? t : '';
 }
-async function desdeEnlace(u) {
-  aviso('Descargando la imagen…');
+async function bajarImagen(u) {
   try {
     const r = await fetch(u.replace(/^http:/i, 'https:'), { credentials: 'omit', referrerPolicy: 'no-referrer' });
     const b = r.ok ? await r.blob() : null;
-    if (!b || !/^image\//.test(b.type) || b.size > 25e6) throw new Error('no');
-    await ponerFoto(b);
-  } catch (e) { aviso('Esa web no deja leer la imagen por su enlace. Mantén pulsada la imagen, elige «Copiar imagen» y pégala aquí'); }
+    if (b && /^image\//.test(b.type) && b.size < 25e6) return b;
+  } catch (e) { /* la web no deja: se prueba con el script */ }
+  if (!Sync.lista() || !/^https?:/i.test(u)) return null;
+  try { const j = await Sync.llamar({ accion: 'leerFoto', url: u }); return j.datos ? Sync.de64(j.datos) : null; } catch (e) { return null; }
+}
+async function desdeEnlace(u) {
+  aviso('Descargando la imagen…');
+  const b = await bajarImagen(u);
+  if (b) ponerFoto(b); else aviso('Esa web no deja leer la imagen por su enlace. Mantén pulsada la imagen, elige «Copiar imagen» y pégala aquí');
+}
+
+/* ---------- traer una receta de una web ---------- */
+async function traer(u) {
+  const x = M.referencias(u || '').find((i) => i.url);
+  if (!x) { aviso('Pega un enlace que empiece por https://'); return; }
+  if (!Sync.lista()) { aviso('Para traer recetas hay que conectar antes la app con la hoja, en Ajustes'); return; }
+  const ed = E.ed, d = ed.d;
+  if ((d.ingredientes.trim() || d.pasos.some((p) => p.x.trim())) && !await confirmar('¿Traer la receta?', 'Se cambiarán los ingredientes y los pasos que has escrito.', 'Traer')) return;
+  if (DB.todos('receta').some((r) => M.referencias(r.d.refs).some((y) => y.url === x.url)) && !await confirmar('Ya tenéis esta receta', 'Hay una guardada con el mismo enlace. ¿La traigo otra vez?', 'Traer')) return;
+  if (!M.referencias(d.refs).some((y) => y.url === x.url)) { d.refs = [d.refs.trim(), x.url].filter(Boolean).join('\n'); pintar(); apuntar(); } // el enlace se guarda aunque la web no responda
+  document.body.classList.add('trayendo'); aviso('Leyendo la receta…', 60000);
+  try {
+    const j = await Sync.llamar({ accion: 'leerWeb', url: x.url }), r = Importar.leer(String(j.html || ''), String(j.url || x.url), DB.ajustes().tipos);
+    if (E.ed !== ed) return;
+    if (r.nombre && (!d.nombre.trim() || r.ok)) d.nombre = r.nombre;
+    if (r.ok) {
+      if (r.ingredientes) d.ingredientes = r.ingredientes;
+      if (r.pasos.length) d.pasos = r.pasos.map((t) => ({ id: M.nuevoId(), x: t, f: '' }));
+      if (r.comensales) d.comensales = r.comensales;
+      if (r.tiempo) d.tiempo = r.tiempo;
+      if (r.tipo) d.tipo = r.tipo;
+    }
+    E.destino = 'general'; pintar(); apuntar();
+    if (r.foto) { const b = await bajarImagen(r.foto); if (b && E.ed === ed) await ponerFoto(b, true); }
+    if (E.ed === ed) aviso(!r.ok ? 'Esa web no publica la receta de forma que se pueda leer. He guardado el enlace: copia y pega el texto' : r.ingredientes && r.pasos.length ? 'Receta traída. Revísala antes de guardar' : `Ha llegado a medias: faltan ${r.ingredientes ? 'los pasos' : 'los ingredientes'}`, 6000);
+  } catch (e) {
+    aviso(/Acci[oó]n desconocida/.test(e.message) ? 'Falta poner el Codigo.gs nuevo en la hoja (versión 2)' : /permi|authoriz|autoriza/i.test(e.message) ? 'El script no tiene permiso para leer webs. Ejecuta «preparar» en Apps Script y acepta' : e.message, 6000);
+  } finally { document.body.classList.remove('trayendo'); }
 }
 function alPegar(ev) {
   if (!E.ed) return;
@@ -189,7 +254,7 @@ function alPegar(ev) {
   if (zona && E.modal) { E.modal.con(''); setTimeout(sigue, 50); } else sigue();
 }
 document.addEventListener('paste', alPegar);
-function pintarFotos() { const d = E.ed.d; if (E.destino === 'general') trozo('#ed-foto', V.ponFoto(d.foto, 'general', { receta: 'Foto del plato', vino: 'Foto de la botella', referencia: 'Foto (la página de un libro, por ejemplo)' }[E.ed.col])); else trozo('#ed-pasos', V.edPasos(d)); }
+function pintarFotos() { const d = E.ed.d; if (E.destino === 'general') trozo('#ed-foto', V.ponFoto(d.foto, 'general', { receta: 'Foto del plato', vino: 'Foto de la botella', referencia: 'Foto (la página de un libro, por ejemplo)' }[E.ed.col], d.enc, E.ed.col)); else trozo('#ed-pasos', V.edPasos(d)); }
 
 /* ---------- compartir ---------- */
 const texto = () => $('#mensaje').value;
@@ -235,7 +300,7 @@ const A = {
   comOriginal() { delete L.raciones[E.ruta.id]; DB.guardarLocal(); repintar(); },
   paso(x) { const id = E.ruta.id, h = L.hechos[id] || []; L.hechos[id] = h.includes(x) ? h.filter((k) => k !== x) : [...h, x]; DB.guardarLocal(); if (navigator.vibrate) navigator.vibrate(15); repintar(); },
   ceroPasos() { delete L.hechos[E.ruta.id]; DB.guardarLocal(); repintar(); },
-  async puntuar(x) { const r = act(), k = 'n' + L.quien, n = Number(x); await DB.cambiar(r.id, r.col, { [k]: r.d[k] === n ? 0 : n }); repintar(); },
+  async puntuar(x) { const r = act(), k = 'x' + L.quien, n = Number(x); await DB.cambiar(r.id, r.col, { [k]: M.punt(r.d, L.quien) === n ? 0 : n }); repintar(); },
   async comentar() { const t = $('#coment').value.trim(); if (!t) return; if (!L.quien) { aviso('Antes di quién eres en Ajustes'); return; } await DB.cambiar(M.nuevoId(), 'comentario', { de: E.ruta.id, autor: L.quien, x: t }); $('#coment').value = ''; repintar(); },
   async borrarComent(x) { if (await confirmar('¿Borrar el comentario?', 'Se borra en los dos móviles.', 'Borrar')) { await DB.cambiar(x, 'comentario', { borrado: true }); repintar(); } },
   verFoto: (x) => abrirModal(`<button class="ver-foto" data-a="modal" data-x="" aria-label="Cerrar"><img data-foto="${M.esc(x)}" alt=""></button>`, 'grande'),
@@ -256,13 +321,14 @@ const A = {
   edCom(x) { const d = E.ed.d; d.comensales = Math.min(99, Math.max(1, d.comensales + Number(x))); trozo('#ed-com', V.contador(d.comensales, 'edCom', d.comensales === 1 ? 'comensal' : 'comensales')); apuntar(); },
   edTipoVino(x) { E.ed.d.tipo = E.ed.d.tipo === x ? '' : x; trozo('#ed-tipo', V.chipsVino(E.ed.d)); apuntar(); },
   edTipoRef(x) { E.ed.d.tipo = x; trozo('#ed-tipo', V.chipsRef(E.ed.d)); apuntar(); },
-  aReceta() { const d = act().d; abrirEditor('receta', null, { nombre: d.nombre, refs: d.url ? `${d.nombre}: ${d.url}` : d.nombre }); },
+  aReceta() { const d = act().d; abrirEditor('receta', null, { nombre: d.nombre, refs: d.url ? `${d.nombre}: ${d.url}` : d.nombre }); if (d.url && Sync.lista()) traer(d.url); },
+  traer: () => traer($('#url-rec').value), ajustar: (x) => ajustar(x === 'general' ? x : Number(x)),
   masPaso() { E.ed.d.pasos.push({ id: M.nuevoId(), x: '', f: '' }); trozo('#ed-pasos', V.edPasos(E.ed.d)); $('#ed-pasos .ed-paso:last-child textarea').focus(); },
   quitarPaso(x) { E.ed.d.pasos.splice(Number(x), 1); trozo('#ed-pasos', V.edPasos(E.ed.d)); apuntar(); },
   subirPaso(x) { const p = E.ed.d.pasos, n = Number(x); [p[n - 1], p[n]] = [p[n], p[n - 1]]; trozo('#ed-pasos', V.edPasos(E.ed.d)); apuntar(); },
   camara(x) { E.destino = x === 'general' ? x : Number(x); $('#f-camara').click(); },
   galeria(x) { E.destino = x === 'general' ? x : Number(x); $('#f-galeria').click(); },
-  quitarFoto(x) { E.destino = x === 'general' ? x : Number(x); if (x === 'general') E.ed.d.foto = ''; else E.ed.d.pasos[E.destino].f = ''; pintarFotos(); apuntar(); },
+  quitarFoto(x) { E.destino = x === 'general' ? x : Number(x); if (x === 'general') { E.ed.d.foto = ''; E.ed.d.enc = [50, 50, 1]; } else { E.ed.d.pasos[E.destino].f = ''; delete E.ed.d.pasos[E.destino].e; } pintarFotos(); apuntar(); },
   async borrar() {
     const { id, col } = E.ed;
     if (!await confirmar({ receta: '¿Borrar la receta?', vino: '¿Borrar el vino?', referencia: '¿Borrar la referencia?' }[col], 'Se borra en los dos móviles, con sus fotos.', 'Borrar')) return;
@@ -305,7 +371,7 @@ document.addEventListener('input', (ev) => {
     const n = Number(D.paso), l = t.value.split(/\n+/).map((s) => s.trim()).filter(Boolean);
     if (ev.inputType === 'insertFromPaste' && l.length > 1) { // pasos pegados de golpe
       const limpios = l.map((s) => s.replace(/^(?:paso\s*)?\d+\s*[.)\-:º]+\s*/i, '')).filter((s) => s && !/^(preparaci[oó]n|elaboraci[oó]n|pasos):?$/i.test(s));
-      E.ed.d.pasos.splice(n, 1, ...limpios.map((x, i) => ({ id: i ? M.nuevoId() : E.ed.d.pasos[n].id, x, f: i ? '' : E.ed.d.pasos[n].f, ...(!i && E.ed.d.pasos[n].m ? { m: E.ed.d.pasos[n].m } : {}) })));
+      E.ed.d.pasos.splice(n, 1, ...limpios.map((x, i) => ({ id: i ? M.nuevoId() : E.ed.d.pasos[n].id, x, f: i ? '' : E.ed.d.pasos[n].f, ...(!i && E.ed.d.pasos[n].e ? { e: E.ed.d.pasos[n].e } : {}), ...(!i && E.ed.d.pasos[n].m ? { m: E.ed.d.pasos[n].m } : {}) })));
       trozo('#ed-pasos', V.edPasos(E.ed.d));
     } else E.ed.d.pasos[n].x = t.value;
   } else if (D.c) {
@@ -350,6 +416,10 @@ function llegaron() {
 }
 
 /* ---------- arranque ---------- */
+async function alCompartir(compartido) {
+    const [titulo, txt, enl] = compartido, x = M.referencias(enl + '\n' + txt).find((i) => i.url), resto = x ? txt.replace(/(?:https?:\/\/|www\.)\S+/gi, '').trim() : txt;
+    if (x && Sync.lista() && (await dialogo('¿Qué hago con este enlace?', titulo || x.url, [['rec', 'Crear una receta', 'pri'], ['', 'Guardarlo en Referencias', 'sec']])) === 'rec') { abrirEditor('receta', null, {}); traer(x.url); } else { ir('referencias'); abrirEditor('referencia', null, { nombre: (titulo || resto.split('\n')[0] || (x ? x.t : '')).slice(0, 160), url: x ? x.url : '', notas: titulo || resto.includes('\n') ? resto : '' }); }
+}
 async function arrancar() {
   tema(); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', tema);
   try { await DB.abrir(); } catch (e) { $('#main').innerHTML = '<div class="vacio"><h2>No se han podido abrir los datos</h2><p>Cierra la app y vuelve a abrirla. Si estás en una ventana privada, usa una normal.</p></div>'; return; }
@@ -358,15 +428,12 @@ async function arrancar() {
   // algo compartido desde otra app (Android): se abre como referencia nueva
   const q = new URLSearchParams(location.search), compartido = ['titulo', 'texto', 'enlace'].map((k) => (q.get(k) || '').trim());
   history.replaceState(E.ruta, '', location.pathname); pintar();
-  if (compartido.some(Boolean)) {
-    const [titulo, txt, enl] = compartido, x = M.referencias(enl + '\n' + txt).find((i) => i.url), resto = x ? txt.replace(/(?:https?:\/\/|www\.)\S+/gi, '').trim() : txt;
-    ir('referencias'); abrirEditor('referencia', null, { nombre: (titulo || resto.split('\n')[0] || (x ? x.t : '')).slice(0, 160), url: x ? x.url : '', notas: titulo || resto.includes('\n') ? resto : '' });
-  }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   Tempo.alPintar = tempos; Tempo.alCambiar = despierta; Tempo.arrancar(); tempos();
   DB.guardarLocal(); Sync.ya();
   addEventListener('online', () => Sync.ya());
   setInterval(() => { if (document.visibilityState === 'visible') Sync.ya(); }, 120000);
+  if (compartido.some(Boolean)) alCompartir(compartido);
   document.addEventListener('visibilitychange', () => {
     if (E.fuera) return;
     if (document.visibilityState === 'visible') { despierta(); Sync.ya(); } else { if (sucio()) DB.borrador.guardar({ col: E.ed.col, id: E.ed.id, d: E.ed.d }); if (DB.pendientes().length) Sync.ya(); }

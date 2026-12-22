@@ -1,9 +1,9 @@
 'use strict';
 const APP = 'sobremesa';
-const VERSION = 'v2'; // subir en cada entrega
+const VERSION = 'v3'; // subir en cada entrega
 const CACHE = `${APP}-${VERSION}`;
 const PROPIAS = new RegExp(`^${APP}-v\\d+$`);
-const ARCHIVOS = ['./', 'index.html', 'styles.css', 'iconos.js', 'modelo.js', 'temporada.js', 'db.js', 'sync.js', 'tempo.js', 'vistas.js', 'app.js',
+const ARCHIVOS = ['./', 'index.html', 'styles.css', 'iconos.js', 'modelo.js', 'temporada.js', 'db.js', 'sync.js', 'tempo.js', 'importar.js', 'vistas.js', 'app.js',
   'manrope.woff2', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

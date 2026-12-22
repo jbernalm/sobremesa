@@ -66,7 +66,7 @@ const DB = (() => {
   function ajustes() { const r = mapa.get(AJ); const d = r ? r.d : {}; return { p1: d.p1 || '', p2: d.p2 || '', tipos: d.tipos && d.tipos.length ? d.tipos : M.TIPOS, valores: d.valores || M.VALORES }; }
 
   /* ---------- lo propio de este móvil ---------- */
-  const DEF = { tema: 'auto', quien: 0, despierta: true, url: '', clave: '', hoja: '', seq: 0, ultimo: 0, raciones: {}, hechos: {}, compra: {}, zona: 'cat', tempos: [], formato: 2 };
+  const DEF = { tema: 'auto', quien: 0, despierta: true, url: '', clave: '', hoja: '', seq: 0, ultimo: 0, raciones: {}, hechos: {}, compra: {}, zona: 'cat', tempos: [], formato: 3 };
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
   const listaTxt = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').map((x) => x.slice(0, 200)).slice(0, 200) : []);
   function leerLocal() {
@@ -83,7 +83,7 @@ const DB = (() => {
     for (const [k, v] of Object.entries(obj(j.hechos))) if (M.ID.test(k)) o.hechos[k] = listaTxt(v);
     for (const [k, v] of Object.entries(obj(j.compra))) if (M.ID.test(k)) o.compra[k] = { tengo: listaTxt(obj(v).tengo), extras: listaTxt(obj(v).extras) };
     for (const t of Array.isArray(j.tempos) ? j.tempos.slice(0, 20) : []) if (t && M.ID.test(t.rid) && M.ID.test(t.pid) && Number.isFinite(t.fin) && Number.isFinite(t.resta) && Number.isInteger(t.n)) o.tempos.push({ rid: t.rid, pid: t.pid, n: t.n, nombre: String(t.nombre || '').slice(0, 120), fin: t.fin, resta: t.resta });
-    if (j.formato !== 2) o.seq = 0; // al pasar a la v2 se vuelve a pedir todo: la v1 no guardaba los campos nuevos
+    if (j.formato !== 3) o.seq = 0; // al cambiar de formato se vuelve a pedir todo: la versión anterior no guardaba los campos nuevos
     return o;
   }
   const urlValida = (u) => /^https:\/\/script\.google\.com\/[\w\-./]+\/exec$/.test(u);

@@ -3,9 +3,8 @@
 const V = (() => {
   const e = M.esc;
   const btn = (a, icono, texto, clase, x) => `<button class="btn ${clase || ''}" data-a="${a}"${x != null ? ` data-x="${e(x)}"` : ''}>${icono ? ico(icono) : ''}${texto ? `<span>${texto}</span>` : ''}</button>`;
-  const estrellas = (n) => `<span class="est" role="img" aria-label="${n} de 5">${[1, 2, 3, 4, 5].map((i) => ico(i <= n ? 'star-llena' : 'star', i <= n ? 'on' : 'off')).join('')}</span>`;
   const mediaCorta = (d) => (M.media(d) ? `<span class="media">${ico('star-llena')}${M.mediaTxt(d)}</span>` : '');
-  const fotoH = (id, mini, alt, clase) => `<img class="${clase || ''}" data-foto="${e(id)}"${mini ? ' data-mini="1"' : ''} alt="${e(alt || '')}">`;
+  const fotoH = (id, mini, alt, en) => `<img data-foto="${e(id)}"${en ? ` data-enc="${en.join(' ')}"` : ''}${mini ? ' data-mini="1"' : ''} alt="${e(alt || '')}">`;
   const persona = (n) => { const a = DB.ajustes(); return a['p' + n] || `Persona ${n}`; };
   const chip = (a, x, texto, activo) => `<button class="chip${activo ? ' activo' : ''}" data-a="${a}" data-x="${e(x)}" aria-pressed="${!!activo}">${texto}</button>`;
   const vacio = (icono, t, p, extra) => `<div class="vacio">${ico(icono)}<h2>${t}</h2><p>${p}</p>${extra || ''}</div>`;
@@ -31,7 +30,7 @@ const V = (() => {
     return `<div class="linea-orden"><span>${l.length} ${l.length === 1 ? 'receta' : 'recetas'}</span>${orden(F.orden)}</div><div class="rejilla">${l.map(tarjeta).join('')}</div>`;
   }
   const tarjeta = (r) => `<button class="receta" data-a="receta" data-x="${r.id}">
-    <span class="rec-foto">${r.d.foto ? fotoH(r.d.foto, true) : ico(M.iconoTipo(r.d.tipo))}</span>
+    <span class="rec-foto">${r.d.foto ? fotoH(r.d.foto, true, '', r.d.enc) : ico(M.iconoTipo(r.d.tipo))}</span>
     <span class="rec-txt"><b>${e(r.d.nombre)}</b><span class="rec-pie"><span>${e(r.d.tipo)}${r.d.tiempo ? ` · ${M.tiempo(r.d.tiempo)}` : ''}</span>${mediaCorta(r.d)}</span></span></button>`;
   function recetas(F) {
     const usados = new Set(DB.todos('receta').map((r) => r.d.tipo).filter(Boolean));
@@ -61,9 +60,9 @@ const V = (() => {
   }
   const contador = (n, a, t) => `<div class="contador"><button data-a="${a}" data-x="-1" aria-label="Menos">${ico('minus')}</button><span><b>${n}</b> ${t}</span><button data-a="${a}" data-x="1" aria-label="Más">${ico('plus')}</button></div>`;
   function notas(r, yo) {
-    const fila = (n) => `<div class="nota-fila"><span>${e(persona(n))}${n === yo ? ' <small>(tú)</small>' : ''}</span>${n === yo
-      ? `<span class="est tocar">${[1, 2, 3, 4, 5].map((i) => `<button data-a="puntuar" data-x="${i}" aria-label="${i} de 5">${ico(i <= (r.d['n' + n] || 0) ? 'star-llena' : 'star', i <= (r.d['n' + n] || 0) ? 'on' : 'off')}</button>`).join('')}</span>`
-      : r.d['n' + n] ? estrellas(r.d['n' + n]) : '<small>Sin puntuar</small>'}</div>`;
+    const val = (n) => { const v = M.punt(r.d, n); return v ? `<b class="nota-v">${v}</b>` : '<small>Sin puntuar</small>'; };
+    const fila = (n) => `<div class="nota-fila"><span>${e(persona(n))}${n === yo ? ' <small>(tú)</small>' : ''}</span>${val(n)}</div>${n === yo
+      ? `<div class="diez" role="group" aria-label="Tu nota, del 1 al 10">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => `<button data-a="puntuar" data-x="${i}" aria-pressed="${M.punt(r.d, n) === i}">${i}</button>`).join('')}</div>` : ''}`;
     return `<section class="tarjeta" id="notas"><div class="tit"><h2>Puntuación</h2>${mediaCorta(r.d)}</div>${yo ? fila(yo) + fila(3 - yo) : fila(1) + fila(2) + `<button class="btn txt" data-a="ir" data-x="ajustes">Di quién eres para puntuar</button>`}</section>`;
   }
   function pasos(r) {
@@ -73,7 +72,7 @@ const V = (() => {
       <div class="avance"><progress max="${ps.length}" value="${hechos}"></progress><span>${hechos} de ${ps.length}</span></div>
       <ol class="pasos">${ps.map((p, n) => { const ok = h.has(p.id); return `<li class="paso${ok ? ' hecho' : n === sig && hechos ? ' sig' : ''}">
         <button class="check" role="checkbox" aria-checked="${ok}" aria-label="Paso ${n + 1}" data-a="paso" data-x="${p.id}">${ok ? ico('check') : n + 1}</button>
-        <div><p>${e(p.x)}</p>${p.f ? `<button class="foto-paso" data-a="verFoto" data-x="${p.f}" aria-label="Ampliar foto">${fotoH(p.f, false, `Foto del paso ${n + 1}`)}</button>` : ''}${p.m ? `<button class="tempo" data-a="tempo" data-x="${p.id}" data-tp="${r.id}|${p.id}">${ico('timer')}<span>${M.tiempo(p.m)}</span></button>` : ''}</div></li>`; }).join('')}</ol>`;
+        <div><p>${e(p.x)}</p>${p.f ? `<button class="foto-paso" data-a="verFoto" data-x="${p.f}" aria-label="Ampliar foto">${fotoH(p.f, false, `Foto del paso ${n + 1}`, p.e)}</button>` : ''}${p.m ? `<button class="tempo" data-a="tempo" data-x="${p.id}" data-tp="${r.id}|${p.id}">${ico('timer')}<span>${M.tiempo(p.m)}</span></button>` : ''}</div></li>`; }).join('')}</ol>`;
   }
   const pill = (v, g) => { const [n, ...x] = v.split(': '), d = g.find((y) => y.n === n), t = x.join(': '); return `<span class="pill">${/^picante/i.test(n) ? ico('pepper') : ''}${e(d && d.varias ? t : `${n}: ${t.toLowerCase()}`)}</span>`; };
   function pills(d) { const g = M.grupos(DB.ajustes().valores, d.valores); return (d.valores || []).length ? `<p class="pills">${g.flatMap((x) => x.ops.map((o) => `${x.n}: ${o}`)).filter((v) => d.valores.includes(v)).map((v) => pill(v, g)).join('')}</p>` : ''; }
@@ -105,7 +104,7 @@ const V = (() => {
   }
   function receta(r, com, yo) {
     const d = r.d;
-    return `${d.foto ? `<button class="portada" data-a="verFoto" data-x="${d.foto}" aria-label="Ampliar foto">${fotoH(d.foto, false, d.nombre)}</button>` : ''}
+    return `${d.foto ? `<button class="portada" data-a="verFoto" data-x="${d.foto}" aria-label="Ampliar foto">${fotoH(d.foto, false, d.nombre, d.enc)}</button>` : ''}
     <div class="cabeza"><h1>${e(d.nombre)}</h1><p class="datos">${d.tipo ? `<span>${ico(M.iconoTipo(d.tipo))}${e(d.tipo)}</span>` : ''}${d.tiempo ? `<span>${ico('clock')}${M.tiempo(d.tiempo)}</span>` : ''}${mediaCorta(d)}</p>${pills(d)}</div>
     <section class="tarjeta"><div class="tit"><h2>Ingredientes</h2></div>${contador(com, 'comensales', com === 1 ? 'comensal' : 'comensales')}
       ${com !== d.comensales ? `<p class="nota-pie">La receta original es para ${d.comensales}. <button class="enlace" data-a="comOriginal">Volver</button></p>` : ''}
@@ -144,7 +143,7 @@ const V = (() => {
     const l = ordenar(todos.filter((r) => (!F.tipo || r.d.tipo === F.tipo) && (!F.q || M.contiene([r.d.nombre, r.d.bodega, r.d.tipo, r.d.do, r.d.anada, r.d.lugar, r.d.notas, r.d.refs], F.q))), F.orden);
     if (!todos.length) return vacio('wine', 'Aún no hay vinos', 'Haz una foto a la etiqueta del próximo que os guste y pulsa +.');
     if (!l.length) return vacio('magnifying-glass', 'Ningún vino encaja', 'Prueba a quitar algún filtro.', btn('quitarFiltros', 'x', 'Quitar filtros', 'sec'));
-    return `<div class="linea-orden"><span>${l.length} ${l.length === 1 ? 'vino' : 'vinos'}</span>${orden(F.orden, true)}</div><div class="vinos">${l.map((r) => `<button class="vino" data-a="vino" data-x="${r.id}"><span class="vino-foto">${r.d.foto ? fotoH(r.d.foto, true) : ico('wine')}</span><span class="vino-txt"><b>${e(r.d.nombre)}</b><small>${e([r.d.bodega, r.d.anada].filter(Boolean).join(' · '))}</small><small>${e([r.d.tipo, r.d.do].filter(Boolean).join(' · '))}</small><span class="vino-pie">${mediaCorta(r.d)}${r.d.precio != null ? `<span>${M.euros(r.d.precio)}</span>` : ''}</span></span></button>`).join('')}</div>`;
+    return `<div class="linea-orden"><span>${l.length} ${l.length === 1 ? 'vino' : 'vinos'}</span>${orden(F.orden, true)}</div><div class="vinos">${l.map((r) => `<button class="vino" data-a="vino" data-x="${r.id}"><span class="vino-foto">${r.d.foto ? fotoH(r.d.foto, true, '', r.d.enc) : ico('wine')}</span><span class="vino-txt"><b>${e(r.d.nombre)}</b><small>${e([r.d.bodega, r.d.anada].filter(Boolean).join(' · '))}</small><small>${e([r.d.tipo, r.d.do].filter(Boolean).join(' · '))}</small><span class="vino-pie">${mediaCorta(r.d)}${r.d.precio != null ? `<span>${M.euros(r.d.precio)}</span>` : ''}</span></span></button>`).join('')}</div>`;
   }
   function vinos(F) {
     const usados = M.VINOS.filter((t) => DB.todos('vino').some((r) => r.d.tipo === t));
@@ -153,7 +152,7 @@ const V = (() => {
   }
   function vino(r, yo) {
     const d = r.d, dato = (t, v) => (v ? `<div><dt>${t}</dt><dd>${e(v)}</dd></div>` : '');
-    return `${d.foto ? `<button class="portada alta" data-a="verFoto" data-x="${d.foto}" aria-label="Ampliar foto">${fotoH(d.foto, false, d.nombre)}</button>` : ''}
+    return `${d.foto ? `<button class="portada alta" data-a="verFoto" data-x="${d.foto}" aria-label="Ampliar foto">${fotoH(d.foto, false, d.nombre, d.enc)}</button>` : ''}
     <div class="cabeza"><h1>${e(d.nombre)}</h1><p class="datos">${d.tipo ? `<span>${ico('wine')}${e(d.tipo)}</span>` : ''}${mediaCorta(d)}</p></div>
     <section class="tarjeta"><dl>${dato('Bodega', d.bodega)}${dato('Denominación', d.do)}${dato('Añada', d.anada)}${dato('Precio', d.precio != null ? M.euros(d.precio) : '')}${dato('Dónde', d.lugar)}${dato('Apuntado', M.fecha(r.creado))}</dl></section>
     ${d.notas ? `<section class="tarjeta"><div class="tit"><h2>Notas</h2></div><p class="largo">${e(d.notas)}</p></section>` : ''}${refs(d.refs)}${notas(r, yo)}`;
@@ -181,7 +180,7 @@ const V = (() => {
   function referencia(r) {
     const d = r.d, x = enlace(r);
     return `<div class="cabeza"><h1>${e(d.nombre)}</h1><p class="datos"><span>${ico(iconoRef(d.tipo))}${uno(d.tipo)}</span><span>${M.fecha(r.creado)}</span></p></div>
-    ${d.foto ? `<button class="portada" data-a="verFoto" data-x="${d.foto}" aria-label="Ampliar foto">${fotoH(d.foto, false, d.nombre)}</button>` : ''}
+    ${d.foto ? `<button class="portada" data-a="verFoto" data-x="${d.foto}" aria-label="Ampliar foto">${fotoH(d.foto, false, d.nombre, d.enc)}</button>` : ''}
     ${d.notas ? `<section class="tarjeta sep"><div class="tit"><h2>Notas</h2></div><p class="largo">${e(d.notas)}</p></section>` : ''}
     <div class="fila-btn apila">${x ? `<a class="btn pri" href="${e(x.url)}" target="_blank" rel="noopener noreferrer">${ico('arrow-square-out')}<span>Abrir ${e(x.web || x.t)}</span></a>` : ''}${d.tipo === 'Receta' ? btn('aReceta', 'cooking-pot', 'Crear receta a partir de esta', 'sec') : ''}</div>`;
   }
@@ -189,14 +188,14 @@ const V = (() => {
   /* ---------- editores ---------- */
   const campo = (t, k, v, extra) => `<label class="campo"><span>${t}</span><input data-c="${k}" value="${e(v)}" ${extra || ''}></label>`;
   const sel = (t, k, v, ops) => `<label class="campo"><span>${t}</span><span class="sel"><select data-c="${k}"><option value="">Elegir</option>${(v && !ops.includes(v) ? [v, ...ops] : ops).map((o) => `<option${o === v ? ' selected' : ''}>${e(o)}</option>`).join('')}</select>${ico('caret-down')}</span></label>`;
-  const ponFoto = (id, x, t) => `<div class="pon-foto">${id ? `<span class="pf-img">${fotoH(id, x !== 'general')}</span>` : `<span class="pf-vacia">${ico('image')}<span>${t}</span></span>`}<div class="fila-btn">${btn('camara', 'camera', 'Cámara', 'sec', x)}${btn('galeria', 'image', 'Galería', 'sec', x)}${btn('pegar', 'clipboard-text', 'Pegar', 'sec', x)}${id ? `<button class="b-ico" data-a="quitarFoto" data-x="${x}" aria-label="Quitar foto">${ico('trash')}</button>` : ''}</div></div>`;
+  const ponFoto = (id, x, t, en, col) => `<div class="pon-foto">${id ? `<button class="pf-img ${col === 'vino' ? 'cuadrada' : ''}" data-a="ajustar" data-x="${x}" aria-label="Mover y ampliar la foto">${fotoH(id, false, '', en)}<span class="pf-aj">${ico('arrows-out-cardinal')}Ajustar</span></button>` : `<span class="pf-vacia">${ico('image')}<span>${t}</span></span>`}<div class="fila-btn">${btn('camara', 'camera', 'Cámara', 'sec', x)}${btn('galeria', 'image', 'Galería', 'sec', x)}${btn('pegar', 'clipboard-text', 'Pegar', 'sec', x)}${id ? `<button class="b-ico" data-a="quitarFoto" data-x="${x}" aria-label="Quitar foto">${ico('trash')}</button>` : ''}</div></div>`;
   const vistaIng = (d) => { const l = M.ingredientes(d.ingredientes); return l.length ? `<ul class="ings">${listaIng({ d }, d.comensales)}</ul>` : ''; };
   const edPasos = (d) => d.pasos.map((p, n) => `<div class="ed-paso"><div class="ep-cab"><b>Paso ${n + 1}</b>${n ? `<button class="b-ico" data-a="subirPaso" data-x="${n}" aria-label="Subir paso">${ico('caret-up')}</button>` : ''}${p.f ? '' : `<button class="b-ico" data-a="camara" data-x="${n}" aria-label="Hacer foto">${ico('camera')}</button><button class="b-ico" data-a="galeria" data-x="${n}" aria-label="Elegir foto">${ico('image')}</button><button class="b-ico" data-a="pegar" data-x="${n}" aria-label="Pegar foto">${ico('clipboard-text')}</button>`}<button class="b-ico" data-a="quitarPaso" data-x="${n}" aria-label="Quitar paso">${ico('trash')}</button></div>
-      <textarea data-paso="${n}" rows="2" maxlength="3000" placeholder="${n ? 'Qué se hace después' : 'Escribe el paso o pega todos, uno por línea'}">${e(p.x)}</textarea>${p.f ? `<div class="ep-foto">${fotoH(p.f, true)}<button class="btn txt" data-a="quitarFoto" data-x="${n}">${ico('trash')}<span>Quitar foto</span></button></div>` : ''}<label class="ep-min">${ico('timer')}<span>Temporizador</span><input data-min="${n}" inputmode="numeric" maxlength="4" value="${p.m || ''}" placeholder="–"><span>min</span></label></div>`).join('');
+      <textarea data-paso="${n}" rows="2" maxlength="3000" placeholder="${n ? 'Qué se hace después' : 'Escribe el paso o pega todos, uno por línea'}">${e(p.x)}</textarea>${p.f ? `<div class="ep-foto"><span class="ep-img">${fotoH(p.f, true, '', p.e)}</span><button class="btn txt" data-a="ajustar" data-x="${n}">${ico('arrows-out-cardinal')}<span>Ajustar</span></button><button class="btn txt" data-a="quitarFoto" data-x="${n}">${ico('trash')}<span>Quitar</span></button></div>` : ''}<label class="ep-min">${ico('timer')}<span>Temporizador</span><input data-min="${n}" inputmode="numeric" maxlength="4" value="${p.m || ''}" placeholder="–"><span>min</span></label></div>`).join('');
   const edVal = (d) => M.grupos(DB.ajustes().valores, d.valores).map((g) => `<div class="campo"><span>${e(g.n)}</span><div class="chips envuelve">${g.ops.map((o) => chip('edVal', `${g.n}: ${o}`, e(o), d.valores.includes(`${g.n}: ${o}`))).join('')}</div></div>`).join('');
   function edReceta(d, nueva) {
-    return `<div class="form">${campo('Nombre', 'nombre', d.nombre, 'maxlength="120" placeholder="Tortilla de patatas" autocomplete="off"')}
-    <div id="ed-foto">${ponFoto(d.foto, 'general', 'Foto del plato')}</div>
+    return `<div class="form">${nueva ? `<div class="tarjeta traer"><label class="campo"><span>${ico('globe')}Traerla de una web</span><input id="url-rec" type="url" inputmode="url" placeholder="https://…" autocomplete="off"></label><button class="btn sec" data-a="traer">${ico('download-simple')}<span>Traer</span></button></div>` : ''}${campo('Nombre', 'nombre', d.nombre, 'maxlength="120" placeholder="Tortilla de patatas" autocomplete="off"')}
+    <div id="ed-foto">${ponFoto(d.foto, 'general', 'Foto del plato', d.enc, 'receta')}</div>
     <div class="dos">${sel('Tipo de plato', 'tipo', d.tipo, DB.ajustes().tipos)}${campo('Tiempo (min)', 'tiempo', d.tiempo || '', 'inputmode="numeric" maxlength="4"')}</div>
     <details class="tarjeta edval"${d.valores.length ? ' open' : ''}><summary>${ico('sliders-horizontal')}<span>Valores <small>opcional</small></span>${ico('caret-down')}</summary><div id="ed-val">${edVal(d)}</div></details>
     <div class="campo"><span>Cantidades para</span><div id="ed-com">${contador(d.comensales, 'edCom', d.comensales === 1 ? 'comensal' : 'comensales')}</div></div>
@@ -207,7 +206,7 @@ const V = (() => {
     ${nueva ? '' : btn('borrar', 'trash', 'Borrar receta', 'txt')}</div>`;
   }
   function edVino(d, nuevo) {
-    return `<div class="form"><div id="ed-foto">${ponFoto(d.foto, 'general', 'Foto de la botella')}</div>
+    return `<div class="form"><div id="ed-foto">${ponFoto(d.foto, 'general', 'Foto de la botella', d.enc, 'vino')}</div>
     ${campo('Nombre', 'nombre', d.nombre, 'maxlength="120" autocomplete="off"')}
     <div class="campo"><span>Tipo</span><div class="chips envuelve" id="ed-tipo">${chipsVino(d)}</div></div>
     <div class="dos">${campo('Bodega', 'bodega', d.bodega, 'maxlength="120"')}${campo('Añada', 'anada', d.anada, 'maxlength="10" inputmode="numeric"')}</div>
@@ -222,7 +221,7 @@ const V = (() => {
     <div class="campo"><span>Qué es</span><div class="chips envuelve" id="ed-tipo">${chipsRef(d)}</div></div>
     ${campo('Enlace (si lo tiene)', 'url', d.url, 'maxlength="1000" inputmode="url" placeholder="https://…" autocomplete="off"')}
     <label class="campo"><span>Notas</span><textarea data-c="notas" rows="4" maxlength="3000" placeholder="El truco, la página del libro, quién os lo contó…">${e(d.notas)}</textarea></label>
-    <div id="ed-foto">${ponFoto(d.foto, 'general', 'Foto (la página de un libro, por ejemplo)')}</div>
+    <div id="ed-foto">${ponFoto(d.foto, 'general', 'Foto (la página de un libro, por ejemplo)', d.enc, 'referencia')}</div>
     ${nueva ? '' : btn('borrar', 'trash', 'Borrar referencia', 'txt')}</div>`;
   }
   const chipsRef = (d) => M.REFS.map(([k, t, i]) => chip('edTipoRef', k, `${ico(i)}${uno(k)}`, d.tipo === k)).join('');
@@ -254,7 +253,8 @@ const V = (() => {
     <div class="tarjeta largo"><h2>Referencias</h2><p>Recetas que queréis probar, trucos, webs y libros. El buscador mira también las referencias de cada receta y, si no está, puedes seguir en Google o YouTube. En Android, con la app instalada, usa <b>Compartir → Sobremesa</b> en cualquier web para guardarla.</p>
     <p>Al cambiar los <b>comensales</b>, se recalculan las cantidades. Los tiempos de cocción no cambian: vigílalos si haces mucho más o mucho menos.</p>
     <p>Marca cada <b>paso</b> al terminarlo. Las marcas y la lista de la compra son de cada móvil; recetas, vinos, notas y comentarios son de los dos.</p></div>
-    <div class="tarjeta largo"><h2>Fotos y temporizadores</h2><p><b>Pegar</b>: copia una imagen en cualquier web (mantenla pulsada → Copiar imagen) y pégala. También vale el enlace de la imagen, si la web lo permite.</p><p>Pon minutos a un <b>paso</b> y tócalo al cocinar. Puede haber varios a la vez y se ven en toda la app. Mientras corre alguno, la pantalla no se apaga. Si la apagas o cambias de app, el tiempo sigue, pero la alarma puede no sonar hasta que vuelvas: para algo que no pueda fallar, usa el reloj del móvil. Suena con el volumen de multimedia.</p></div>
+    <div class="tarjeta largo"><h2>Traer una receta de una web</h2><p>En una receta nueva, pega el enlace y pulsa <b>Traer</b>. Se rellenan nombre, foto, comensales, tiempo, ingredientes y pasos: <b>revísalos antes de guardar</b>. Hace falta estar conectado con la hoja y tener la versión 2 de <code>Codigo.gs</code>.</p><p>No funciona con todas: algunas webs no publican la receta de forma que se pueda leer, son de pago o lo bloquean. Tampoco con vídeos de Instagram, TikTok o YouTube.</p></div>
+    <div class="tarjeta largo"><h2>Fotos y temporizadores</h2><p>Al poner una foto, <b>muévela con el dedo y amplíala con dos</b>. No se recorta: con «Ajustar» puedes cambiarla cuando quieras y, al tocarla en la receta, se ve entera.</p><p><b>Pegar</b>: copia una imagen en cualquier web (mantenla pulsada → Copiar imagen) y pégala. También vale el enlace de la imagen, si la web lo permite.</p><p>Pon minutos a un <b>paso</b> y tócalo al cocinar. Puede haber varios a la vez y se ven en toda la app. Mientras corre alguno, la pantalla no se apaga. Si la apagas o cambias de app, el tiempo sigue, pero la alarma puede no sonar hasta que vuelvas: para algo que no pueda fallar, usa el reloj del móvil. Suena con el volumen de multimedia.</p></div>
     <div class="tarjeta largo"><h2>Valores y temporada</h2><p>Los <b>valores</b> (momento, picante, dieta…) son opcionales y sirven para filtrar. Se cambian en Ajustes.</p><p>La <b>temporada</b> mira solo fruta, verdura y pescado frescos; conservas y congelados no cuentan. Es orientativa.</p></div>
     <div class="tarjeta largo"><h2>Compartir por WhatsApp</h2><p><b>Lista de la compra</b>: toca lo que ya tenéis y envía lo que falta. <b>Enviar receta</b>: un resumen para amigos. En los dos puedes retocar el mensaje antes de enviarlo.</p></div>
     <div class="tarjeta largo"><h2>Conectar los dos móviles</h2><ol>

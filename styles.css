@@ -143,6 +143,14 @@ dl div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 
 .zona-pegar { min-height: 120px; margin-top: 12px; border: 2px dashed var(--c-secundario); border-radius: var(--radio); padding: 12px; font-size: 16px; overflow: hidden; }
 .pon-foto .btn { padding: 8px 6px; gap: 6px; }
 
+/* v3: notas del 1 al 10, encuadre y traer recetas */
+.nota-v { font-size: 20px; font-weight: 800; padding-right: 4px; } .diez { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding-bottom: 12px; } .diez button { min-height: 44px; border: 1px solid var(--c-borde); border-radius: var(--radio); background: var(--c-dominante); text-align: center; font-weight: 800; font-size: 16px; } .diez [aria-pressed=true] { background: var(--c-acento); border-color: var(--c-acento); color: var(--c-sobre-acento); }
+button.pf-img { position: relative; width: 100%; height: auto; aspect-ratio: 4 / 3; } button.pf-img.cuadrada { aspect-ratio: 1; } .pf-aj { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 999px; background: var(--c-dominante); border: 1px solid var(--c-borde); font-weight: 700; font-size: 14px; }
+.ep-img { width: 96px; height: 64px; flex: none; border-radius: 8px; overflow: hidden; } .ep-foto .ep-img img { width: 100%; height: 100%; border-radius: 0; } .ep-foto { flex-wrap: wrap; column-gap: 12px; row-gap: 0; }
+.marco { position: relative; width: 100%; aspect-ratio: 4 / 3; margin-top: 12px; border-radius: var(--radio); overflow: hidden; background: var(--c-secundario-tenue); touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; } .marco.cuadrado { aspect-ratio: 1; } .marco.paso { aspect-ratio: 3 / 2; } .marco img { pointer-events: none; }
+.zoom { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-top: 8px; } .caja .zoom input:not([type=file]) { flex: 1; min-height: 32px; padding: 0; border: 0; background: none; accent-color: var(--c-secundario); -webkit-appearance: auto; appearance: auto; } .dos-b { grid-template-columns: 1fr 1fr; margin-top: 8px; }
+.traer { display: flex; align-items: flex-end; gap: 8px; margin: 0; } .tarjeta.traer .campo { flex: 1; margin: 0; } .traer .campo > span:first-child { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--c-tinta); margin-bottom: 8px; } .traer .btn { min-height: 48px; } .trayendo .traer .btn { opacity: .5; pointer-events: none; }
+
 /* compra y envío */
 .lista-compra { border-top: 1px solid var(--c-borde); margin: 12px 0; } .lista-compra li { border-bottom: 1px solid var(--c-borde); }
 .fila-compra, .extra { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 6px 0; } .fc-n { flex: 1; min-width: 0; overflow-wrap: anywhere; } .fila-compra b { font-weight: 800; text-align: right; }

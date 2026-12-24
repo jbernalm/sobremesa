@@ -66,7 +66,7 @@ const DB = (() => {
   function ajustes() { const r = mapa.get(AJ); const d = r ? r.d : {}; return { p1: d.p1 || '', p2: d.p2 || '', tipos: d.tipos && d.tipos.length ? d.tipos : M.TIPOS, valores: d.valores || M.VALORES }; }
 
   /* ---------- lo propio de este móvil ---------- */
-  const DEF = { tema: 'auto', quien: 0, despierta: true, url: '', clave: '', hoja: '', seq: 0, ultimo: 0, raciones: {}, hechos: {}, compra: {}, zona: 'cat', tempos: [], formato: 3 };
+  const DEF = { tema: 'auto', quien: 0, despierta: true, url: '', clave: '', hoja: '', seq: 0, ultimo: 0, script: 0, raciones: {}, hechos: {}, compra: {}, zona: 'cat', tempos: [], formato: 4 };
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
   const listaTxt = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').map((x) => x.slice(0, 200)).slice(0, 200) : []);
   function leerLocal() {
@@ -78,12 +78,12 @@ const DB = (() => {
     if (typeof j.despierta === 'boolean') o.despierta = j.despierta;
     if (typeof j.url === 'string' && urlValida(j.url)) o.url = j.url;
     for (const k of ['clave', 'hoja']) if (typeof j[k] === 'string') o[k] = j[k].slice(0, 200);
-    for (const k of ['seq', 'ultimo']) if (Number.isFinite(j[k]) && j[k] >= 0) o[k] = j[k];
+    for (const k of ['seq', 'ultimo', 'script']) if (Number.isFinite(j[k]) && j[k] >= 0) o[k] = j[k];
     for (const [k, v] of Object.entries(obj(j.raciones))) if (M.ID.test(k) && Number.isInteger(v) && v > 0 && v < 100) o.raciones[k] = v;
     for (const [k, v] of Object.entries(obj(j.hechos))) if (M.ID.test(k)) o.hechos[k] = listaTxt(v);
     for (const [k, v] of Object.entries(obj(j.compra))) if (M.ID.test(k)) o.compra[k] = { tengo: listaTxt(obj(v).tengo), extras: listaTxt(obj(v).extras) };
     for (const t of Array.isArray(j.tempos) ? j.tempos.slice(0, 20) : []) if (t && M.ID.test(t.rid) && M.ID.test(t.pid) && Number.isFinite(t.fin) && Number.isFinite(t.resta) && Number.isInteger(t.n)) o.tempos.push({ rid: t.rid, pid: t.pid, n: t.n, nombre: String(t.nombre || '').slice(0, 120), fin: t.fin, resta: t.resta });
-    if (j.formato !== 3) o.seq = 0; // al cambiar de formato se vuelve a pedir todo: la versión anterior no guardaba los campos nuevos
+    if (j.formato !== 4) o.seq = 0; // al cambiar de formato se vuelve a pedir todo: la versión anterior no guardaba los campos nuevos
     return o;
   }
   const urlValida = (u) => /^https:\/\/script\.google\.com\/[\w\-./]+\/exec$/.test(u);
@@ -120,13 +120,16 @@ const DB = (() => {
     if (!urls.has(k)) urls.set(k, URL.createObjectURL(mini ? f.mini : f.blob));
     return urls.get(k);
   }
+  /* Los audios van en el mismo almacén: { id, blob, audio: true, subida } */
+  async function ponerAudio(blob, id, mas, subida) { const f = { id: id || M.nuevoId(), blob, audio: true, subida: !!subida, ...mas }; await tx('fotos', 'readwrite', (s) => s.put(f)); return f.id; }
+  const quitarFoto = (id) => tx('fotos', 'readwrite', (s) => s.delete(id));
   function fotosUsadas() {
     const s = new Set();
     for (const r of mapa.values()) { if (r.d.borrado) continue; if (r.d.foto) s.add(r.d.foto); (r.d.pasos || []).forEach((p) => p.f && s.add(p.f)); }
     return s;
   }
   async function limpiarFotos() { // las que ya no usa nadie
-    const usadas = fotosUsadas();
+    const usadas = new Set([...fotosUsadas(), ...todos('audio').map((r) => r.d.f), 'grabando']);
     for (const id of await idsFotos()) if (!usadas.has(id)) await tx('fotos', 'readwrite', (s) => s.delete(id));
   }
 
@@ -135,5 +138,5 @@ const DB = (() => {
     await new Promise((ok) => { const r = indexedDB.deleteDatabase(NOMBRE); r.onsuccess = r.onerror = r.onblocked = ok; });
     Object.keys(localStorage).filter((k) => k.startsWith(PRE)).forEach((k) => localStorage.removeItem(k));
   }
-  return { abrir, todos, uno, pendientes, cambiar, mezclar, enviado, reenviarTodo, ajustes, AJ, local, guardarLocal, urlValida, borrador, ponerFoto, foto, idsFotos, fotoSubida, url, fotosUsadas, limpiarFotos, borrarTodo, crudos: () => [...mapa.values()], set alCambiar(f) { alCambiar = f; } };
+  return { abrir, todos, uno, pendientes, cambiar, mezclar, enviado, reenviarTodo, ajustes, AJ, local, guardarLocal, urlValida, borrador, ponerFoto, foto, idsFotos, fotoSubida, url, fotosUsadas, limpiarFotos, ponerAudio, quitarFoto, borrarTodo, crudos: () => [...mapa.values()], set alCambiar(f) { alCambiar = f; } };
 })();

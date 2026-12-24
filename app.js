@@ -3,7 +3,7 @@
 const $ = (s) => document.querySelector(s);
 const L = DB.local;
 const E = {
-  version: 'v3', ruta: { p: 'recetas' }, ed: null, conTengo: false, conRefs: false, modal: null, quieto: false, recargar: false, tarde: false,
+  version: 'v4', ruta: { p: 'recetas' }, ed: null, conTengo: false, conRefs: false, modal: null, quieto: false, recargar: false, tarde: false,
   recetas: { q: '', tipo: '', ing: [], val: [], temp: false, orden: 'nuevas' }, vinos: { q: '', tipo: '', orden: 'nuevas' }, referencias: { q: '', tipo: '', orden: 'nuevas' }, destino: 'general', mes: new Date().getMonth(),
 };
 const TABS = [['recetas', 'cooking-pot', 'Recetas'], ['vinos', 'wine', 'Vinos'], ['referencias', 'bookmark-simple', 'Referencias'], ['ajustes', 'gear-six', 'Ajustes']];
@@ -67,7 +67,7 @@ function tempos(solo) {
     f.querySelector('b').textContent = fin ? Tempo.hace(t) : Tempo.reloj(Tempo.resta(t));
     if (f.dataset.e !== est) { f.dataset.e = est; const b = f.querySelector('[data-a=tpPausa]'); b.hidden = fin; b.innerHTML = ico(t.fin ? 'pause' : 'play'); b.setAttribute('aria-label', t.fin ? 'Pausar' : 'Seguir'); f.querySelector('.tp-n .ico').outerHTML = ico(fin ? 'bell-ringing' : 'timer'); }
   });
-  document.documentElement.style.setProperty('--tempos', `${l.length ? c.offsetHeight : 0}px`);
+  flota();
   document.querySelectorAll('[data-tp]').forEach((b) => { const [r, p] = b.dataset.tp.split('|'), t = Tempo.uno(r, p); b.classList.toggle('va', !!t); if (t) b.querySelector('span').textContent = Tempo.acabado(t) ? '¡Tiempo!' : Tempo.reloj(Tempo.resta(t)) + (t.fin ? '' : ' · en pausa'); else { const s = ((act() || { d: {} }).d.pasos || []).find((x) => x.id === p); if (s && s.m) b.querySelector('span').textContent = M.tiempo(s.m); } });
 }
 let relojAviso;
@@ -109,7 +109,7 @@ const confirmar = async (t, x, si) => (await dialogo(t, x, [['si', si, 'pri'], [
 /* ---------- pantalla encendida ---------- */
 let bloqueoPantalla = null;
 async function despierta() {
-  const quiere = ((L.despierta && E.ruta.p === 'receta') || Tempo.enMarcha()) && document.visibilityState === 'visible';
+  const quiere = ((L.despierta && E.ruta.p === 'receta') || Tempo.enMarcha() || Audios.grabando) && document.visibilityState === 'visible';
   try {
     if (quiere && !bloqueoPantalla && navigator.wakeLock) { bloqueoPantalla = await navigator.wakeLock.request('screen'); bloqueoPantalla.addEventListener('release', () => { bloqueoPantalla = null; }); } else if (!quiere && bloqueoPantalla) { await bloqueoPantalla.release(); bloqueoPantalla = null; }
   } catch (e) { bloqueoPantalla = null; }
@@ -291,6 +291,9 @@ const A = {
   tempo(x) { const r = act(), n = r.d.pasos.findIndex((p) => p.id === x), t = Tempo.uno(r.id, x); if (!t) Tempo.empezar(r.id, x, n + 1, r.d.nombre, r.d.pasos[n].m); else if (Tempo.acabado(t)) Tempo.quitar(r.id, x); else Tempo.pausa(r.id, x); },
   tpPausa: (x) => Tempo.pausa(...x.split('|')), tpMas: (x) => Tempo.mas(...x.split('|')), tpQuitar: (x) => Tempo.quitar(...x.split('|')),
   tpVer(x) { if (E.ruta.p === 'editor' || (E.ruta.p === 'receta' && E.ruta.id === x) || !DB.uno(x)) return; ir('receta', x); },
+  auTocar(x) { const a = DB.uno(x); if (a) return Audios.tocar(a); return null; }, auSaltar: (x) => Audios.salto(Number(x)), auVel: () => Audios.velocidad(), auCerrar: () => Audios.cerrar(),
+  auVer(x) { const q = DB.uno(x); if (!q || E.ruta.p === 'editor' || E.ruta.id === x) return; ir(q.col, x); },
+  auGrabar: () => Audios.grabar(E.ruta.id), auArchivo: () => $('#f-audio').click(), auMenu(x) { const a = DB.uno(x); return a && Audios.menu(a); }, auPrueba: () => Audios.probar(), grPausa: () => Audios.pausar(),
   pegar(x) { E.destino = x === 'general' ? x : Number(x); return pegar(); },
   nuevo: () => abrirEditor({ vinos: 'vino', referencias: 'referencia' }[E.ruta.p] || 'receta'),
   editar: () => abrirEditor(E.ruta.p, E.ruta.id),
@@ -331,7 +334,8 @@ const A = {
   quitarFoto(x) { E.destino = x === 'general' ? x : Number(x); if (x === 'general') { E.ed.d.foto = ''; E.ed.d.enc = [50, 50, 1]; } else { E.ed.d.pasos[E.destino].f = ''; delete E.ed.d.pasos[E.destino].e; } pintarFotos(); apuntar(); },
   async borrar() {
     const { id, col } = E.ed;
-    if (!await confirmar({ receta: '¿Borrar la receta?', vino: '¿Borrar el vino?', referencia: '¿Borrar la referencia?' }[col], 'Se borra en los dos móviles, con sus fotos.', 'Borrar')) return;
+    if (!await confirmar({ receta: '¿Borrar la receta?', vino: '¿Borrar el vino?', referencia: '¿Borrar la referencia?' }[col], 'Se borra en los dos móviles, con sus fotos y audios.', 'Borrar')) return;
+    for (const a of Audios.de(id)) { if (Audios.P.id === a.id) Audios.cerrar(); await DB.cambiar(a.id, 'audio', { borrado: true }); }
     await DB.cambiar(id, col, { borrado: true });
     for (const k of ['raciones', 'hechos', 'compra']) delete L[k][id];
     DB.guardarLocal(); cerrarEditor(); E.ruta = { p: 'nada' }; history.go(-2); aviso('Borrado');
@@ -346,7 +350,8 @@ const A = {
   nube() { if (Sync.lista()) A.sincronizar(); else if (E.ruta.p !== 'ajustes') { if (esTab(E.ruta.p) && E.ruta.p !== 'recetas') sustituir('ajustes'); else ir('ajustes'); } else aviso('Pon abajo la URL y la clave'); },
   async exportar() {
     const fs = []; for (const id of DB.fotosUsadas()) { const f = await DB.foto(id); if (f) fs.push({ id, datos: await Sync.a64(f.blob) }); }
-    const j = JSON.stringify({ app: 'sobremesa', v: 1, registros: DB.crudos().filter((r) => !r.d.borrado).map(({ id, col, creado, d, t }) => ({ id, col, creado, d, t })), fotos: fs });
+    const au = []; for (const a of DB.todos('audio')) { const f = await DB.foto(a.d.f); if (f) au.push({ id: a.d.f, mime: a.d.mime, datos: await Sync.a64(f.blob) }); }
+    const j = JSON.stringify({ app: 'sobremesa', v: 1, registros: DB.crudos().filter((r) => !r.d.borrado).map(({ id, col, creado, d, t }) => ({ id, col, creado, d, t })), fotos: fs, audios: au });
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([j], { type: 'application/json' })); a.download = `sobremesa-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   },
   importar: () => $('#f-copia').click(),
@@ -383,6 +388,7 @@ document.addEventListener('input', (ev) => {
 document.addEventListener('change', async (ev) => {
   const t = ev.target, D = t.dataset;
   if (t.id === 'f-camara' || t.id === 'f-galeria') { const f = t.files[0]; t.value = ''; ponerFoto(f); return; }
+  if (t.id === 'f-audio') { const f = t.files[0]; t.value = ''; if (f) Audios.archivo(f, E.ruta.id).catch((e) => aviso(e.message)); return; }
   if (t.id === 'f-copia') { const f = t.files[0]; t.value = ''; if (f) importarCopia(f); return; }
   if (D.orden) { E[D.orden].orden = t.value; trozo('#res', lista(D.orden)); return; }
   if (D.l === 'url' && t.value.trim() && !DB.urlValida(t.value.trim())) { aviso('La URL tiene que ser de script.google.com y acabar en /exec'); return; }
@@ -402,6 +408,7 @@ async function importarCopia(f) {
     if (!await confirmar('¿Abrir la copia?', `Trae ${j.registros.length} elementos. Se juntan con lo que ya hay; si algo está repetido, queda lo más reciente.`, 'Abrir')) return;
     const hay = new Set(await DB.idsFotos());
     for (const x of Array.isArray(j.fotos) ? j.fotos : []) if (x && M.ID.test(x.id) && !hay.has(x.id) && typeof x.datos === 'string') await DB.ponerFoto(Sync.de64(x.datos), x.id);
+    for (const x of Array.isArray(j.audios) ? j.audios : []) if (x && M.ID.test(x.id) && x.id !== 'grabando' && !hay.has(x.id) && typeof x.datos === 'string' && /^audio\/[\w.+-]+$/.test(x.mime)) await DB.ponerAudio(Sync.de64(x.datos, x.mime), x.id, {});
     for (const x of j.registros) await DB.mezclar(x);
     await DB.reenviarTodo(); Sync.luego(); repintar(); aviso('Copia abierta');
   } catch (e) { aviso(e instanceof SyntaxError ? 'El archivo está dañado' : e.message); }
@@ -433,7 +440,7 @@ async function arrancar() {
   DB.guardarLocal(); Sync.ya();
   addEventListener('online', () => Sync.ya());
   setInterval(() => { if (document.visibilityState === 'visible') Sync.ya(); }, 120000);
-  if (compartido.some(Boolean)) alCompartir(compartido);
+  if (compartido.some(Boolean)) alCompartir(compartido); else Audios.rescatar().catch(() => {});
   document.addEventListener('visibilitychange', () => {
     if (E.fuera) return;
     if (document.visibilityState === 'visible') { despierta(); Sync.ya(); } else { if (sucio()) DB.borrador.guardar({ col: E.ed.col, id: E.ed.id, d: E.ed.d }); if (DB.pendientes().length) Sync.ya(); }
@@ -443,7 +450,7 @@ if ('serviceWorker' in navigator) {
   const habia = !!navigator.serviceWorker.controller; let recargando = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!habia || recargando) return;
-    if (E.ed) { E.recargar = true; return; } // no se pierde lo que se está escribiendo
+    if (E.ed || Audios.grabando) { E.recargar = true; return; } // no se pierde lo que se está escribiendo
     recargando = true; location.reload();
   });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});

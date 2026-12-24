@@ -53,6 +53,14 @@ const V = (() => {
   }
   const edRefs = (d, ej) => `<label class="campo"><span>Referencias, una por línea</span><textarea data-c="refs" rows="3" maxlength="4000" placeholder="${ej}">${e(d.refs)}</textarea><small>Enlaces, libros, revistas, personas… Puedes poner un nombre delante del enlace.</small></label>`;
 
+  function audios(r) {
+    const l = Audios.de(r.id);
+    return `<section class="tarjeta" id="audios"><div class="tit"><h2>Audios</h2></div>
+      ${l.length ? `<ul class="audios">${l.map((a) => { const va = Audios.P.id === a.id; return `<li><button class="son-play${va ? ' va' : ''}" data-a="auTocar" data-x="${a.id}" data-aud="${a.id}" aria-label="Escuchar">${ico(va && !Audios.el.paused ? 'pause' : 'play')}</button><span class="au-t"><b>${e(a.d.nombre)}</b><small>${Audios.reloj(a.d.dur)} · ${e(persona(a.d.autor))} · ${M.fecha(a.creado)}</small></span><button class="b-ico" data-a="auMenu" data-x="${a.id}" aria-label="Opciones">${ico('dots-three-vertical')}</button></li>`; }).join('')}</ul>` : '<p class="nota-pie">Graba un truco o a alguien explicando la receta.</p>'}
+      ${Sync.audiosEsperan() ? '<p class="error">Los audios se quedan en este móvil hasta que pongas en la hoja el Codigo.gs nuevo (versión 3).</p>' : ''}
+      <div class="fila-btn">${btn('auGrabar', 'microphone', 'Grabar', 'sec')}${btn('auArchivo', 'file-audio', 'Añadir archivo', 'sec')}</div></section>`;
+  }
+
   /* ---------- una receta ---------- */
   function listaIng(r, com) {
     const f = com / r.d.comensales;
@@ -113,6 +121,7 @@ const V = (() => {
     ${deTemporada(r)}
     ${(d.pasos || []).length ? `<section class="bloque">${pasos(r)}</section>` : ''}
     ${refs(d.refs)}
+    ${audios(r)}
     ${notas(r, yo)}
     <section class="bloque">${comentarios(r)}</section>`;
   }
@@ -182,7 +191,7 @@ const V = (() => {
     return `<div class="cabeza"><h1>${e(d.nombre)}</h1><p class="datos"><span>${ico(iconoRef(d.tipo))}${uno(d.tipo)}</span><span>${M.fecha(r.creado)}</span></p></div>
     ${d.foto ? `<button class="portada" data-a="verFoto" data-x="${d.foto}" aria-label="Ampliar foto">${fotoH(d.foto, false, d.nombre, d.enc)}</button>` : ''}
     ${d.notas ? `<section class="tarjeta sep"><div class="tit"><h2>Notas</h2></div><p class="largo">${e(d.notas)}</p></section>` : ''}
-    <div class="fila-btn apila">${x ? `<a class="btn pri" href="${e(x.url)}" target="_blank" rel="noopener noreferrer">${ico('arrow-square-out')}<span>Abrir ${e(x.web || x.t)}</span></a>` : ''}${d.tipo === 'Receta' ? btn('aReceta', 'cooking-pot', 'Crear receta a partir de esta', 'sec') : ''}</div>`;
+    <div class="fila-btn apila">${x ? `<a class="btn pri" href="${e(x.url)}" target="_blank" rel="noopener noreferrer">${ico('arrow-square-out')}<span>Abrir ${e(x.web || x.t)}</span></a>` : ''}${d.tipo === 'Receta' ? btn('aReceta', 'cooking-pot', 'Crear receta a partir de esta', 'sec') : ''}</div><div class="sep">${audios(r)}</div>`;
   }
 
   /* ---------- editores ---------- */
@@ -256,6 +265,7 @@ const V = (() => {
     <div class="tarjeta largo"><h2>Traer una receta de una web</h2><p>En una receta nueva, pega el enlace y pulsa <b>Traer</b>. Se rellenan nombre, foto, comensales, tiempo, ingredientes y pasos: <b>revísalos antes de guardar</b>. Hace falta estar conectado con la hoja y tener la versión 2 de <code>Codigo.gs</code>.</p><p>No funciona con todas: algunas webs no publican la receta de forma que se pueda leer, son de pago o lo bloquean. Tampoco con vídeos de Instagram, TikTok o YouTube.</p></div>
     <div class="tarjeta largo"><h2>Fotos y temporizadores</h2><p>Al poner una foto, <b>muévela con el dedo y amplíala con dos</b>. No se recorta: con «Ajustar» puedes cambiarla cuando quieras y, al tocarla en la receta, se ve entera.</p><p><b>Pegar</b>: copia una imagen en cualquier web (mantenla pulsada → Copiar imagen) y pégala. También vale el enlace de la imagen, si la web lo permite.</p><p>Pon minutos a un <b>paso</b> y tócalo al cocinar. Puede haber varios a la vez y se ven en toda la app. Mientras corre alguno, la pantalla no se apaga. Si la apagas o cambias de app, el tiempo sigue, pero la alarma puede no sonar hasta que vuelvas: para algo que no pueda fallar, usa el reloj del móvil. Suena con el volumen de multimedia.</p></div>
     <div class="tarjeta largo"><h2>Valores y temporada</h2><p>Los <b>valores</b> (momento, picante, dieta…) son opcionales y sirven para filtrar. Se cambian en Ajustes.</p><p>La <b>temporada</b> mira solo fruta, verdura y pescado frescos; conservas y congelados no cuentan. Es orientativa.</p></div>
+    <div class="tarjeta largo"><h2>Audios</h2><p>En cada receta y en cada referencia guardada puedes <b>grabar</b> hasta 15 minutos o <b>añadir un archivo</b>, como una nota de voz de WhatsApp que hayas guardado en el móvil. Se comparten entre los dos móviles y se oyen sin conexión.</p><p>Al grabar, no apagues la pantalla ni cambies de app: la grabación puede cortarse. Lo grabado hasta ese momento se conserva.</p></div>
     <div class="tarjeta largo"><h2>Compartir por WhatsApp</h2><p><b>Lista de la compra</b>: toca lo que ya tenéis y envía lo que falta. <b>Enviar receta</b>: un resumen para amigos. En los dos puedes retocar el mensaje antes de enviarlo.</p></div>
     <div class="tarjeta largo"><h2>Conectar los dos móviles</h2><ol>
     <li>En el ordenador, con vuestra cuenta de Google compartida, crea una <b>hoja nueva</b> llamada «Sobremesa».</li>

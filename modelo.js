@@ -28,6 +28,7 @@ const M = (() => {
     vino: { nombre: txt(120), bodega: txt(120), tipo: txt(40), do: txt(80), anada: txt(10), lugar: txt(120), notas: txt(3000), refs: txt(4000), foto, n1: nota, n2: nota, x1: nota10, x2: nota10, enc,
       precio: (v) => (typeof v === 'number' && isFinite(v) && v >= 0 && v < 100000 ? Math.round(v * 100) / 100 : null) },
     referencia: { nombre: txt(160), tipo: (v) => (REFS.some((r) => r[0] === v) ? v : 'Receta'), url: txt(1000), notas: txt(3000), foto, enc },
+    audio: { de: foto, nombre: txt(120), autor: ent(1, 2, 1), f: foto, dur: ent(1, 86400, 1), mime: (v) => (typeof v === 'string' && /^audio\/[\w.+-]{1,40}$/.test(v) ? v : 'audio/webm') },
     comentario: { de: foto, autor: ent(1, 2, 1), x: txt(2000) },
     ajustes: { p1: txt(30), p2: txt(30),
       tipos: (v) => (Array.isArray(v) ? v.map(txt(40)).map((s) => s.trim()).filter(Boolean).slice(0, 40) : TIPOS.slice()),
